@@ -1,0 +1,12 @@
+{
+  "name": "general-x-3d-shorts",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "General.x \u2014 5-Pass Hybrid 3D Cartoon Shorts Engine for Linux/GitHub with Native Arabic RTL Captions",
+  "scripts": {
+    "cli": "node host/cli.mjs"
+  },
+  "dependencies": {
+    "playwright": "^1.49.0"
+  }
+}

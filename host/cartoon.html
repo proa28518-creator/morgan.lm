@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>General.x 3D Cartoon Shorts — Linux Host</title>
+  <style>
+    html, body { margin: 0; padding: 0; background: #000; overflow: hidden; }
+    canvas { display: block; }
+  </style>
+</head>
+<body>
+  <canvas id="stage"></canvas>
+  <script type="module">
+    import { initFilm } from '/cartoon/engine.js';
+
+    let F = null;
+
+    window.__czInit = async (opts) => {
+      const canvas = document.getElementById('stage');
+      F = await initFilm({
+        engineBase: new URL('/cartoon/', location.href).href,
+        projectBase: new URL(opts.projectBase || '/', location.href).href,
+        film: opts.film || 'scenes/film.js',
+        cameras: opts.cameras || null,
+        quality: opts.quality || null,
+        size: opts.size || null,
+        width: opts.width || null,
+        height: opts.height || null,
+        canvas,
+        captions: opts.captions !== false,
+        lang: opts.lang || null,
+        log: (...a) => console.log('[CZ]', ...a)
+      });
+      return F.info;
+    };
+
+    window.__czFrame = async (t, mime = 'image/png', q = 0.94) => {
+      if (!F) throw new Error('Host not initialized');
+      const r = await F.frame(t);
+      const dataUrl = r.canvas.toDataURL(mime, q);
+      return { dataUrl, ms: r.ms, propTrack: F.propTrack ? F.propTrack() : null };
+    };
+
+    window.__czDispose = () => { if (F && F.dispose) F.dispose(); F = null; };
+    window.__czReady = true;
+  </script>
+</body>
+</html>
