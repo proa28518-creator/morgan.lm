@@ -74,7 +74,14 @@ jobs:
       - name: Install System Tools (FFmpeg + Blender Headless)
         run: |
           sudo apt-get update
-          sudo apt-get install -y ffmpeg blender
+          sudo apt-get install -y ffmpeg curl xz-utils libgl1 libegl1 libxi6 libxrender1 libxkbcommon0 libsm6 libice6
+          # Blender 5.2.3 official build (the program requires Blender 4.2+/5.x;
+          # Ubuntu's apt blender is 4.0, below the requirement)
+          curl -fL -o /tmp/blender.tar.xz https://download.blender.org/release/Blender5.2/blender-5.2.3-linux-x64.tar.xz \
+            || curl -fL -o /tmp/blender.tar.xz https://mirrors.ocf.berkeley.edu/blender/release/Blender5.2/blender-5.2.3-linux-x64.tar.xz
+          sudo tar -xJf /tmp/blender.tar.xz -C /opt
+          sudo ln -sf /opt/blender-5.2.3-linux-x64/blender /usr/local/bin/blender
+          blender --version | head -n 1
 
       - name: Install General.x Dependencies & Arabic Font
         run: |
