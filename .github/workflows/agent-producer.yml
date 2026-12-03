@@ -1,0 +1,163 @@
+name: General.x — Autonomous 5-Pass Agent Producer
+
+on:
+  workflow_dispatch:
+    inputs:
+      project:
+        description: 'Project folder (e.g. projects/henry-molaison)'
+        required: true
+        default: 'projects/henry-molaison'
+      voice_file:
+        description: 'Optional raw voiceover path to align (leave empty if audio/clean.wav exists)'
+        required: false
+        default: ''
+      lang:
+        description: 'Language (ar / en)'
+        required: true
+        default: 'ar'
+      agent_engine:
+        description: 'AI Coding Agent CLI'
+        required: true
+        default: 'kilo'
+        type: choice
+        options:
+          - 'kilo'
+          - 'opencode'
+          - 'codex'
+          - 'claude-code'
+          - 'gemini-cli'
+          - 'qwen-code'
+      start_pass:
+        description: 'Start from Pass (1=Build, 3=Env+Post+Shading)'
+        required: true
+        default: '3'
+        type: choice
+        options:
+          - '1'
+          - '2'
+          - '3'
+          - '4'
+          - '5'
+      auto_render:
+        description: 'Auto-trigger 20-Runner Matrix Render after Pass 5 passes'
+        required: true
+        default: true
+        type: boolean
+      render_size:
+        description: 'Final Matrix Render Resolution'
+        required: true
+        default: '1440x2560'
+        type: choice
+        options:
+          - '1080x1920'
+          - '1440x2560'
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  autonomous_build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with: { node-version: '20' }
+
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+
+      - name: Install System Tools (FFmpeg + Blender Headless)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg blender
+
+      - name: Install General.x Dependencies & Arabic Font
+        run: |
+          npm ci || npm install
+          npx playwright install chromium
+          python3 -m venv .venv
+          .venv/bin/pip install --upgrade pip
+          .venv/bin/pip install numpy scipy pillow stable-ts opencv-python-headless
+          mkdir -p cartoon/lib/fonts
+          if [ ! -f cartoon/lib/fonts/Cairo-Black.ttf ]; then
+            curl -fsSL "https://github.com/google/fonts/raw/main/ofl/cairo/static/Cairo-Black.ttf" -o cartoon/lib/fonts/Cairo-Black.ttf
+          fi
+
+      - name: Install Selected AI Agent CLI
+        run: |
+          if [ "${{ inputs.agent_engine }}" = "claude-code" ]; then
+            npm install -g @anthropic-ai/claude-code
+          elif [ "${{ inputs.agent_engine }}" = "gemini-cli" ]; then
+            npm install -g @google/gemini-cli
+          elif [ "${{ inputs.agent_engine }}" = "codex" ]; then
+            npm install -g @openai/codex
+          elif [ "${{ inputs.agent_engine }}" = "qwen-code" ]; then
+            npm install -g @qwen-code/qwen-code
+          elif [ "${{ inputs.agent_engine }}" = "kilo" ]; then
+            npm install -g @kilocode/cli
+          elif [ "${{ inputs.agent_engine }}" = "opencode" ]; then
+            npm install -g @opencode/cli
+          fi
+
+      - name: Init & Align Voice (if needed)
+        run: |
+          if [ ! -f "${{ inputs.project }}/project.json" ]; then
+            node host/cli.mjs init "${{ inputs.project }}" --lang "${{ inputs.lang }}"
+          fi
+          if [ -n "${{ inputs.voice_file }}" ] && [ -f "${{ inputs.voice_file }}" ]; then
+            CZ_PYTHON="$PWD/.venv/bin/python3" node host/cli.mjs align "${{ inputs.project }}" --vo "${{ inputs.voice_file }}" --lang "${{ inputs.lang }}"
+          fi
+
+      - name: Run Autonomous 5-Pass Agent with Hard Machine Gates
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          OPENAI_BASE_URL: ${{ secrets.QWEN_BASE_URL }}
+          KILO_API_KEY: ${{ secrets.KILO_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          CZ_PYTHON: ${{ github.workspace }}/.venv/bin/python3
+          CZ_BLENDER: /usr/bin/blender
+        run: |
+          node scripts/run_autonomous_agent.mjs "${{ inputs.project }}" \
+            --engine "${{ inputs.agent_engine }}" \
+            --start-pass "${{ inputs.start_pass }}" \
+            --end-pass 5 \
+            --lang "${{ inputs.lang }}" \
+            --max-retries 2
+
+      - name: Upload Visual Review Sheet Artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: agent-review-sheets
+          path: |
+            ${{ inputs.project }}/.suite/review/film_sheet.jpg
+            ${{ inputs.project }}/lessons/*.md
+          if-no-files-found: ignore
+
+      - name: Commit & Push Completed 5-Pass Project
+        run: |
+          git config user.name "General.x Agent"
+          git config user.email "agent@general-x.local"
+          git add "${{ inputs.project }}"
+          if ! git diff --cached --quiet; then
+            git commit -m "feat(agent): complete Pass ${{ inputs.start_pass }}-5 for ${{ inputs.project }}"
+            git push
+          fi
+
+      - name: Auto-Trigger 20-Runner Matrix Render
+        if: ${{ inputs.auto_render == true }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh workflow run render-matrix.yml \
+            -f project="${{ inputs.project }}" \
+            -f size="${{ inputs.render_size }}" \
+            -f lang="${{ inputs.lang }}" \
+            -f captions=true
