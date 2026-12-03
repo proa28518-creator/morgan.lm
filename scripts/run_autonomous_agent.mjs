@@ -1,12 +1,19 @@
 #!/usr/bin/env node
 /**
- * scripts/run_autonomous_agent.mjs — General.x Autonomous 5-Pass Agent Orchestrator
- * Runs 5 isolated agent sessions in strict order (Build -> Camera -> Environment/Blender -> Post -> Shading),
- * enforcing General.x machine gates after EVERY pass so the agent can NEVER skip a pass or export Pass-1 slop.
+ * scripts/run_autonomous_agent.mjs — General.x Autonomous 5-Pass Producer (v7 — Automated Fresh Blind Critic)
+ *
+ * For EVERY pass (1..5), runs a strict 4-step loop:
+ *   1. Isolated Builder Agent session (builds/fixes ONLY this pass)
+ *   2. Deterministic Machine Gate (check / film-check set / flicker / shade_jumps / calm)
+ *   3. Per-Pass Snapshot (pass<N>_sheet.jpg + 6 full-res frames + blind_mix.py 600x800 shuffled set)
+ *   4. Isolated Fresh Blind Critic Agent session answering in exact critic.md fixed form:
+ *        VERDICT: YES | NO
+ *        BIGGEST GAP: ...
+ *        FAULTS: BLOCKING | MINOR ...
+ *      Pass advances ONLY when Machine Gate == OK AND Fresh Critic == VERDICT: YES (with 0 BLOCKING faults)!
  *
  * Usage:
- *   node scripts/run_autonomous_agent.mjs projects/henry-molaison --engine claude-code --start-pass 3 --lang ar
- *   node scripts/run_autonomous_agent.mjs projects/my_new_short --engine gemini-cli --start-pass 1 --lang ar
+ *   node scripts/run_autonomous_agent.mjs projects/henry-molaison --engine kilo,opencode,codex --start-pass 1 --end-pass 5 --lang ar --commit-per-pass
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -29,7 +36,7 @@ function parseArgs(argv) {
   return { pos, opt };
 }
 
-function runCmd(cmd, args, cwd = REPO_ROOT) {
+function runCmdCapture(cmd, args, cwd = REPO_ROOT) {
   console.log(`\n$ ${cmd} ${args.join(' ')}`);
   const r = spawnSync(cmd, args, { cwd, encoding: 'utf-8', stdio: ['ignore', 'pipe', 'pipe'] });
   if (r.stdout) process.stdout.write(r.stdout);
@@ -43,171 +50,320 @@ function runCmdLive(cmd, args, cwd = REPO_ROOT) {
   return { ok: r.status === 0, status: r.status ?? 1, out: '' };
 }
 
-function invokeAgent(engine, promptText) {
-  if (engine === 'claude-code') {
-    return runCmdLive('claude', ['-p', promptText, '--dangerously-skip-permissions']);
-  }
-  if (engine === 'gemini-cli') {
-    return runCmdLive('gemini', ['-p', promptText, '--yolo']);
-  }
-  if (engine === 'codex') {
-    return runCmdLive('codex', ['exec', '--full-auto', promptText]);
-  }
-  if (engine === 'qwen-code') {
-    return runCmdLive('qwen', ['-p', promptText, '--yolo']);
-  }
-  if (engine === 'kilo') {
-    return runCmdLive('kilo', ['run', '--auto', promptText]);
-  }
-  if (engine === 'opencode') {
-    return runCmdLive('opencode', ['run', '--auto', promptText]);
-  }
+function invokeAgent(engine, promptText, capture = false) {
+  const runner = capture ? runCmdCapture : runCmdLive;
+  if (engine === 'claude-code') return runner('claude', ['-p', promptText, '--dangerously-skip-permissions']);
+  if (engine === 'gemini-cli') return runner('gemini', ['-p', promptText, '--yolo']);
+  if (engine === 'codex') return runner('codex', ['exec', '--full-auto', promptText]);
+  if (engine === 'qwen-code') return runner('qwen', ['-p', promptText, '--yolo']);
+  if (engine === 'kilo') return runner('kilo', ['run', '--auto', promptText]);
+  if (engine === 'opencode') return runner('opencode', ['run', '--auto', promptText]);
   throw new Error(`Unsupported agent engine: ${engine} (use kilo | opencode | codex | claude-code | gemini-cli | qwen-code)`);
 }
 
+const PASS_META = {
+  1: {
+    name: 'Build',
+    stepFile: 'skill/cartoon-shorts/steps/build.md',
+    job: 'the film bible, cast, acting on every word, a lit set with depth, a first camera',
+    doNotFault: 'the final Blender environment richness, post-processing (DOF/bloom/grade), or final two-tone character shading (those belong to Passes 3-5)'
+  },
+  2: {
+    name: 'Camera angles',
+    stepFile: 'skill/cartoon-shorts/steps/camera.md',
+    job: 'the same acting under varied cinematic camera framings, cuts, and purposeful motion',
+    doNotFault: 'the final Blender environment richness, post-processing (DOF/bloom/grade), or final two-tone character shading (those belong to Passes 3-5)'
+  },
+  3: {
+    name: 'Environment overhaul',
+    stepFile: 'skill/cartoon-shorts/steps/environment.md',
+    job: 'rich densely dressed 3D sets built in Blender + textures/sprites + depth behind every face',
+    doNotFault: 'post-processing (DOF/bloom/grade) or final two-tone character shading (those belong to Passes 4-5)'
+  },
+  4: {
+    name: 'Add post processing',
+    stepFile: 'skill/cartoon-shorts/steps/post.md',
+    job: 'per-place haze, shallow depth of field (faces sharpest), particles, bloom, color grade & vignette',
+    doNotFault: 'final two-tone character shading (Pass 5)'
+  },
+  5: {
+    name: 'Shading pass',
+    stepFile: 'skill/cartoon-shorts/steps/shading.md',
+    job: 'characters and props lit by the place with two-tone warm key + cool shadow, zero flicker',
+    doNotFault: 'nothing — this is the final look pass before 2K export'
+  }
+};
+
 function buildPassPrompt(passNum, projRel, lang, retryFeedback = '') {
   const fb = retryFeedback
-    ? `\n\nPREVIOUS MACHINE GATE FAILED — FIX THESE EXACT DEFECTS FIRST:\n${retryFeedback.slice(-2500)}\n`
+    ? `\n\nPREVIOUS GATE / BLIND CRITIC REJECTED THIS PASS — FIX THE BIGGEST GAP & ALL BLOCKING FAULTS AT THEIR ROOT CAUSE:\n${retryFeedback.slice(-3000)}\n`
     : '';
 
   const prompts = {
-    1: `You are the General.x Lead Agent executing PASS 1 (BUILD) ONLY for project "${projRel}" (language: ${lang}).
+    1: `You are the General.x Lead Builder executing PASS 1 (BUILD) ONLY for "${projRel}" (lang: ${lang}).
 Read "skill/cartoon-shorts/SKILL.md", "skill/cartoon-shorts/steps/build.md", and "skill/cartoon-shorts/references/characters.md".
 Requirements:
 - Read "${projRel}/audio/clean.json" word by word.
 - Write "${projRel}/scenes/BIBLE.md" with at least 3-4 distinct physical locations (never 1 flat room).
-- Write "${projRel}/scenes/film.js": open frame 0 on an expressive character face, never show the back of a head (>60 deg yaw), never clip characters into furniture (use sit_on) or each other, never leave empty frames without characters, animate facial expressions & gestures on every spoken line.
-- Run: node host/cli.mjs check "${projRel}" --lang ${lang}
-- Run: node host/cli.mjs sheet "${projRel}" --every 2 --lang ${lang}
+- Write "${projRel}/scenes/film.js": frame 0 opens on an expressive character face, never show a speaker's back (>60 deg yaw), never clip characters into furniture (use sit_on) or each other, never leave empty frames without characters, animate facial expressions & gestures on every spoken line.
+- Run: node host/cli.mjs check "${projRel}" --scale 0.5 --lang ${lang}
 - Write handover notes to "${projRel}/lessons/build.md".
 DO NOT run Pass 2-5 or export.${fb}`,
 
-    2: `You are the General.x Lead Agent executing PASS 2 (CAMERA ANGLES) ONLY for project "${projRel}" (language: ${lang}).
+    2: `You are the General.x Lead Builder executing PASS 2 (CAMERA ANGLES) ONLY for "${projRel}" (lang: ${lang}).
 Read "skill/cartoon-shorts/steps/camera.md", "skill/cartoon-shorts/references/camera.md", and "${projRel}/lessons/build.md".
 Requirements:
-- Upgrade shots in "${projRel}/scenes/film.js" to 18-25 varied cinematic framings (close-ups on emotional beats, medium dialogue shots, wide location reveals, smooth push-ins on holds, crisp cuts on story shifts).
+- Upgrade shots in "${projRel}/scenes/film.js" to 18-25 varied cinematic framings (close-ups on emotional beats, medium dialogue shots, wide reveals, smooth push-ins on holds, crisp cuts on story shifts).
 - Fix any edge-cut characters or turned-away heads.
-- Run: node host/cli.mjs check "${projRel}" --lang ${lang}
+- Run: node host/cli.mjs check "${projRel}" --scale 0.5 --lang ${lang}
 - Run: node host/cli.mjs film-check "${projRel}" same --reset
 - Write handover notes to "${projRel}/lessons/camera.md".
 DO NOT run Pass 3-5 or export.${fb}`,
 
-    3: `You are the General.x Lead Agent executing PASS 3 (ENVIRONMENT OVERHAUL — BLENDER) ONLY for project "${projRel}" (language: ${lang}).
+    3: `You are the General.x Lead Builder executing PASS 3 (ENVIRONMENT OVERHAUL — BLENDER) ONLY for "${projRel}" (lang: ${lang}).
 Read "skill/cartoon-shorts/steps/environment.md", "skill/cartoon-shorts/references/environment.md", and "${projRel}/lessons/camera.md".
 Requirements:
-- Build rich, densely dressed 3D sets for EVERY location in BIBLE.md inside "${projRel}/blender/build_set.py" (furniture, medical/scientific/story props, hero 3D cutaway centerpiece, readable diegetic signs/labels, multi-layer background depth — ZERO bare flat walls).
+- Build rich, densely dressed 3D sets for EVERY location in BIBLE.md inside "${projRel}/blender/build_set.py" (furniture, props, hero 3D cutaway centerpiece, readable diegetic signs/labels, multi-layer depth — ZERO bare flat walls).
 - Run Blender headless: node host/cli.mjs blender "${projRel}" --script blender/build_set.py
-- Generate & verify textures: node host/cli.mjs tex "${projRel}" procedural && node host/cli.mjs tex "${projRel}" tiles && node host/cli.mjs tex "${projRel}" check
-- Wire all exported .glb sets & textures into "${projRel}/scenes/set.js" and reference it in "${projRel}/scenes/film.js".
+- Run textures: node host/cli.mjs tex "${projRel}" procedural && node host/cli.mjs tex "${projRel}" tiles && node host/cli.mjs tex "${projRel}" check
+- Wire all exported .glb sets & textures into "${projRel}/scenes/set.js" and import in "${projRel}/scenes/film.js".
 - Run: node host/cli.mjs film-check "${projRel}" set (MUST PASS: median_detail_pct >= 28%, median_flat_pct <= 78%).
 - Write handover notes to "${projRel}/lessons/environment.md".
 DO NOT run Pass 4-5 or export.${fb}`,
 
-    4: `You are the General.x Lead Agent executing PASS 4 (POST PROCESSING) ONLY for project "${projRel}" (language: ${lang}).
+    4: `You are the General.x Lead Builder executing PASS 4 (POST PROCESSING) ONLY for "${projRel}" (lang: ${lang}).
 Read "skill/cartoon-shorts/steps/post.md", "skill/cartoon-shorts/references/post.md", and "${projRel}/lessons/environment.md".
 Requirements:
-- Create "${projRel}/scenes/post.js" and import it in "${projRel}/scenes/film.js": per-place atmospheric haze, shallow Depth of Field (faces sharpest), selective Bloom on practical lights/glowing props, cinematic warm-vs-cool color grade & subtle vignette.
+- Create "${projRel}/scenes/post.js" and import it in "${projRel}/scenes/film.js": per-place atmospheric haze, shallow DOF (faces sharpest), selective Bloom on practical lights/glowing props, warm-vs-cool cinematic grade & subtle vignette.
 - Run: node host/cli.mjs film-check "${projRel}" flicker
 - Run: node host/cli.mjs film-check "${projRel}" set
 - Write handover notes to "${projRel}/lessons/post.md".
 DO NOT run Pass 5 or export.${fb}`,
 
-    5: `You are the General.x Lead Agent executing PASS 5 (SHADING PASS) ONLY for project "${projRel}" (language: ${lang}).
+    5: `You are the General.x Lead Builder executing PASS 5 (SHADING PASS) ONLY for "${projRel}" (lang: ${lang}).
 Read "skill/cartoon-shorts/steps/shading.md", "skill/cartoon-shorts/references/shading.md", and "${projRel}/lessons/post.md".
 Requirements:
-- Create "${projRel}/scenes/shade.js" and import it in "${projRel}/scenes/film.js": two-tone motivated character & prop shading (warm key + cool shadow matching each place's color script, with dramatic mood shifts at crisis beats, zero flicker).
+- Create "${projRel}/scenes/shade.js" and import it in "${projRel}/scenes/film.js": two-tone motivated character & prop shading (warm key + cool shadow matching each place's color script, dramatic mood shift on crisis beats, zero flicker).
 - Run: node host/cli.mjs film-check "${projRel}" shade_jumps
 - Run: node host/cli.mjs film-check "${projRel}" calm
-- Run: node host/cli.mjs sheet "${projRel}" --every 2 --lang ${lang}
 - Write handover notes to "${projRel}/lessons/shading.md".
-DO NOT run final video export (GitHub Actions 20-Runner Matrix handles export).${fb}`
+DO NOT run final export (20-Runner Matrix handles export).${fb}`
   };
   return prompts[passNum];
 }
 
+function buildCriticPrompt(passNum, roundNum, projRel, criticDirRel, reportFileRel, blindMode, lastReport) {
+  const meta = PASS_META[passNum];
+  const mixNote = blindMode
+    ? 'Some pictures are from the reference bar films and some are from the film under review; you are NOT told which. Do NOT read any .key.txt or lessons/ files.'
+    : 'Inspect every picture in this folder and the pass contact sheet directly against the General.x quality bar. Do NOT read any lessons/ files.';
+
+  return `You are the FRESH CRITIC of Pass ${passNum} (${meta.name}) of a 3D cartoon short in General.x.
+You NEVER edit code or build anything: you ONLY inspect the rendered pictures and judge harshly.
+The bar: a stranger watching on a phone would not guess a tool made it.
+
+1. Open and visually inspect EVERY picture in "${criticDirRel}/" (p01.jpg, p02.jpg, ...) AND "${projRel}/.suite/review/pass${passNum}_sheet.jpg".
+${mixNote}
+2. Read the exit criteria in "${meta.stepFile}" and "skill/cartoon-shorts/references/review.md".
+
+THE PASS: ${meta.name} — its job: ${meta.job}.
+DO NOT FAULT (outside this pass's job): ${meta.doNotFault}.
+THE LAST REPORT: ${lastReport || 'none'}.
+
+3. Write your verdict to "${reportFileRel}" AND print the exact same text in your final reply using ONLY this fixed form:
+
+VERDICT: YES | NO
+BIGGEST GAP: <one sentence: what, in which picture, what the bar requires instead>
+FAULTS (at most 5, ranked by impact):
+1. BLOCKING | MINOR  p<NN>  <the fault in one sentence>  FIX: <one concrete change>
+LAST REPORT: <each prior fault: fixed | not fixed | worse | none>
+WHICH ARE THE FILM'S: <picture ids you think come from the film under review, or all>
+
+BLOCKING = a viewer would see a tool made it, or a hard rule breaks: no face in frame 0, character clipping into furniture or another character, a speaker's back shown (>60 deg), a face cut by the frame edge, an empty frame with no character, a flat empty set (in Pass 3+), visible flicker/jumps (in Pass 4-5).`;
+}
+
+function parseCriticVerdict(reportText) {
+  const m = reportText.match(/VERDICT:\s*(YES|NO)\b/i);
+  const verdict = m ? m[1].toUpperCase() : 'NO';
+  // Check if any fault line is marked BLOCKING (excluding the legend line "BLOCKING = ...")
+  const hasBlocking = reportText
+    .split('\n')
+    .some((ln) => /^\s*\d+\.\s*BLOCKING\b/i.test(ln) || /^\s*[-*]\s*BLOCKING\b/i.test(ln));
+  return { verdict, hasBlocking, passed: verdict === 'YES' && !hasBlocking };
+}
+
 function runMachineGate(passNum, projRel, lang) {
-  if (passNum === 1) {
-    const r = runCmd('node', ['host/cli.mjs', 'check', projRel, '--scale', '0.5', '--lang', lang]);
-    if (r.ok) runCmd('node', ['host/cli.mjs', 'sheet', projRel, '--every', '2', '--lang', lang]);
-    return r;
-  }
+  if (passNum === 1) return runCmdCapture('node', ['host/cli.mjs', 'check', projRel, '--scale', '0.5', '--lang', lang]);
   if (passNum === 2) {
-    const r = runCmd('node', ['host/cli.mjs', 'check', projRel, '--scale', '0.5', '--lang', lang]);
-    if (!r.ok) return r;
-    return runCmd('node', ['host/cli.mjs', 'film-check', projRel, 'same', '--reset']);
+    const r = runCmdCapture('node', ['host/cli.mjs', 'check', projRel, '--scale', '0.5', '--lang', lang]);
+    return r.ok ? runCmdCapture('node', ['host/cli.mjs', 'film-check', projRel, 'same', '--reset']) : r;
   }
   if (passNum === 3) {
-    const r1 = runCmd('node', ['host/cli.mjs', 'check', projRel, '--scale', '0.5', '--lang', lang]);
-    if (!r1.ok) return r1;
-    return runCmd('node', ['host/cli.mjs', 'film-check', projRel, 'set']);
+    const r = runCmdCapture('node', ['host/cli.mjs', 'check', projRel, '--scale', '0.5', '--lang', lang]);
+    return r.ok ? runCmdCapture('node', ['host/cli.mjs', 'film-check', projRel, 'set']) : r;
   }
   if (passNum === 4) {
-    const r1 = runCmd('node', ['host/cli.mjs', 'film-check', projRel, 'flicker']);
-    if (!r1.ok) return r1;
-    return runCmd('node', ['host/cli.mjs', 'film-check', projRel, 'set']);
+    const r = runCmdCapture('node', ['host/cli.mjs', 'film-check', projRel, 'flicker']);
+    return r.ok ? runCmdCapture('node', ['host/cli.mjs', 'film-check', projRel, 'set']) : r;
   }
   if (passNum === 5) {
-    const r1 = runCmd('node', ['host/cli.mjs', 'film-check', projRel, 'shade_jumps']);
-    if (!r1.ok) return r1;
-    const r2 = runCmd('node', ['host/cli.mjs', 'film-check', projRel, 'calm']);
-    runCmd('node', ['host/cli.mjs', 'sheet', projRel, '--every', '2', '--lang', lang]);
-    return r2;
+    const r = runCmdCapture('node', ['host/cli.mjs', 'film-check', projRel, 'shade_jumps']);
+    return r.ok ? runCmdCapture('node', ['host/cli.mjs', 'film-check', projRel, 'calm']) : r;
   }
   return { ok: true, out: '' };
+}
+
+function renderPassSnapshots(passNum, projRel, lang) {
+  const revDir = path.join(REPO_ROOT, projRel, '.suite/review');
+  fs.mkdirSync(revDir, { recursive: true });
+  runCmdLive('node', ['host/cli.mjs', 'sheet', projRel, '--every', '2', '--lang', lang]);
+  const latestSheet = path.join(revDir, 'film_sheet.jpg');
+  if (fs.existsSync(latestSheet)) {
+    fs.copyFileSync(latestSheet, path.join(revDir, `pass${passNum}_sheet.jpg`));
+  }
+  // Probe duration for 6 evenly spaced full-res keyframes
+  const probe = runCmdCapture('node', ['host/cli.mjs', 'check', projRel, '--scale', '0.25', '--lang', lang, '--json']);
+  let dur = 48;
+  try {
+    const lastJson = probe.out.trim().split('\n').reverse().find((l) => l.trim().startsWith('{'));
+    if (lastJson) dur = Math.max(6, Number(JSON.parse(lastJson).dur) || 48);
+  } catch {}
+  const times = [0, 0.16, 0.34, 0.52, 0.72, 0.9].map((k) => (dur * k).toFixed(2)).join(',');
+  runCmdLive('node', ['host/cli.mjs', 'frames', projRel, '--times', times, '--scale', '1', '--batch', `pass${passNum}`, '--lang', lang]);
+}
+
+function runFreshCriticRound(passNum, roundNum, projRel, criticEngine, lastReport) {
+  const py = process.env.CZ_PYTHON || (fs.existsSync(path.join(REPO_ROOT, '.venv/bin/python3')) ? path.join(REPO_ROOT, '.venv/bin/python3') : 'python3');
+  const mix = runCmdCapture(py, [
+    path.join(REPO_ROOT, 'scripts/blind_mix.py'),
+    '--repo-root', REPO_ROOT,
+    '--project', path.join(REPO_ROOT, projRel),
+    '--pass-num', String(passNum),
+    '--round-num', String(roundNum)
+  ]);
+  if (!mix.ok) return { passed: false, report: `Blind mix failed: ${mix.out}` };
+
+  let blindMode = false;
+  try { blindMode = Boolean(JSON.parse(mix.out.trim().split('\n').pop()).blind_mode); } catch {}
+
+  const criticDirRel = `${projRel}/.suite/critic/pass${passNum}_r${roundNum}`;
+  const reportFileRel = `${projRel}/.suite/critic/pass${passNum}_r${roundNum}.report.md`;
+  const reportAbs = path.join(REPO_ROOT, reportFileRel);
+
+  const criticPrompt = buildCriticPrompt(passNum, roundNum, projRel, criticDirRel, reportFileRel, blindMode, lastReport);
+  console.log(`\n>>> [FRESH BLIND CRITIC — Pass ${passNum}/5 Round ${roundNum} | Engine: ${criticEngine} | blind_mode=${blindMode}]`);
+  const res = invokeAgent(criticEngine, criticPrompt, true);
+
+  let reportText = fs.existsSync(reportAbs) ? fs.readFileSync(reportAbs, 'utf-8') : (res.out || '');
+  if (!fs.existsSync(reportAbs) && reportText.trim()) {
+    fs.mkdirSync(path.dirname(reportAbs), { recursive: true });
+    fs.writeFileSync(reportAbs, reportText, 'utf-8');
+  }
+  const parsed = parseCriticVerdict(reportText);
+  console.log(`[CRITIC RESULT] Pass ${passNum} Round ${roundNum}: VERDICT=${parsed.verdict} | hasBlocking=${parsed.hasBlocking} | passed=${parsed.passed}`);
+  return { ...parsed, report: reportText, reportFile: reportFileRel };
 }
 
 async function main() {
   const { pos, opt } = parseArgs(process.argv.slice(2));
   const projRel = pos[0];
   if (!projRel) {
-    console.error('Usage: node scripts/run_autonomous_agent.mjs <project_dir> [--engine kilo|opencode|codex|claude-code|gemini-cli|qwen-code] [--start-pass 1..5] [--end-pass 1..5] [--lang ar] [--max-retries 2]');
+    console.error('Usage: node scripts/run_autonomous_agent.mjs <project_dir> [--engine kilo,opencode,codex] [--critic-engine <eng>] [--start-pass 1..5] [--end-pass 1..5] [--lang ar] [--max-retries 3] [--skip-critic] [--commit-per-pass]');
     process.exit(1);
   }
   const engines = String(opt.engine || 'kilo,opencode,codex').split(',').map((s) => s.trim()).filter(Boolean);
+  const criticEngine = opt['critic-engine'] || engines[0];
   const startPass = Math.max(1, Math.min(5, Number(opt['start-pass'] || 1)));
   const endPass = Math.max(startPass, Math.min(5, Number(opt['end-pass'] || 5)));
   const lang = opt.lang || 'ar';
-  const maxRetries = Math.max(1, Number(opt['max-retries'] || 2));
+  const maxRetries = Math.max(1, Number(opt['max-retries'] || 3));
+  const skipCritic = Boolean(opt['skip-critic']);
 
-  console.log(`=== General.x Autonomous Agent | project=${projRel} | engines=${engines.join(' -> ')} | passes=${startPass}..${endPass} | lang=${lang} ===`);
+  console.log(`=== General.x Autonomous Producer v7 | project=${projRel} | builders=${engines.join(' -> ')} | critic=${skipCritic ? 'OFF' : criticEngine} | passes=${startPass}..${endPass} | lang=${lang} ===`);
 
   for (let p = startPass; p <= endPass; p++) {
     let passed = false;
     let feedback = '';
+    let lastCriticReport = 'none';
+    let roundNum = 0;
+
     for (let attempt = 1; attempt <= maxRetries && !passed; attempt++) {
       for (const eng of engines) {
-        console.log(`\n>>> [PASS ${p}/5 — Attempt ${attempt}/${maxRetries} | Engine: ${eng}]`);
+        roundNum++;
+        console.log(`\n>>> [PASS ${p}/5 — Round ${roundNum} (Attempt ${attempt}/${maxRetries}) | Builder: ${eng}]`);
         const prompt = buildPassPrompt(p, projRel, lang, feedback);
-        const res = invokeAgent(eng, prompt);
+        const res = invokeAgent(eng, prompt, false);
         if (!res.ok) {
-          console.warn(`[ENGINE FAILOVER] ${eng} exited ${res.status}; trying next fallback engine if available...`);
-          feedback = (res.out || '').slice(-1500);
+          console.warn(`[ENGINE FAILOVER] ${eng} exited ${res.status}; trying next fallback engine...`);
           continue;
         }
+
+        // 1. Machine Gate (Floor)
         const gate = runMachineGate(p, projRel, lang);
-        if (gate.ok) {
-          console.log(`[GATE PASSED] Pass ${p}/5 verified clean (engine=${eng}).`);
-          if (opt['commit-per-pass']) {
-            runCmdLive('git', ['add', projRel]);
-            const diff = spawnSync('git', ['diff', '--cached', '--quiet'], { cwd: REPO_ROOT });
-            if (diff.status !== 0) {
-              runCmdLive('git', ['commit', '-m', `feat(agent): pass ${p}/5 verified for ${projRel}`]);
-              runCmdLive('git', ['push']);
-            }
-          }
-          passed = true;
-          break;
+        if (!gate.ok) {
+          feedback = `MACHINE GATE FAILED:\n${gate.out}`;
+          console.warn(`[MACHINE GATE FAILED] Pass ${p}/5 failed with ${eng}. Retrying...`);
+          continue;
         }
-        feedback = gate.out;
-        console.warn(`[GATE FAILED] Pass ${p}/5 failed gate with ${eng}. Rotating / retrying...`);
+        console.log(`[MACHINE GATE OK] Pass ${p}/5 passed deterministic checks.`);
+
+        // 2. Render Per-Pass Snapshots (pass<N>_sheet.jpg + 6 full-res keyframes)
+        renderPassSnapshots(p, projRel, lang);
+
+        // 3. Fresh Blind Critic Gate (YES / NO)
+        let criticVerdict = 'SKIPPED';
+        let criticReportFile = null;
+        if (!skipCritic) {
+          const cr = runFreshCriticRound(p, roundNum, projRel, criticEngine, lastCriticReport);
+          lastCriticReport = cr.report;
+          criticReportFile = cr.reportFile;
+          criticVerdict = cr.verdict;
+          if (!cr.passed) {
+            feedback = `FRESH BLIND CRITIC REJECTED PASS ${p} (VERDICT: ${cr.verdict}):\n${cr.report}`;
+            console.warn(`[CRITIC REJECTED] Pass ${p}/5 Round ${roundNum}. Sending BIGGEST GAP back to Builder...`);
+            continue;
+          }
+        }
+
+        // 4. Both Machine Gate & Fresh Blind Critic PASSED -> Save status + Git commit/push!
+        const statusFile = path.join(REPO_ROOT, projRel, '.suite/review', `pass${p}_status.json`);
+        fs.writeFileSync(statusFile, JSON.stringify({
+          pass: p,
+          pass_name: PASS_META[p].name,
+          machine_gate: 'OK',
+          critic_verdict: criticVerdict,
+          critic_report: criticReportFile,
+          builder_engine: eng,
+          completed_at: new Date().toISOString(),
+          sheet: `.suite/review/pass${p}_sheet.jpg`,
+          frames_dir: `.suite/frames/pass${p}`
+        }, null, 2));
+
+        if (opt['commit-per-pass']) {
+          runCmdLive('git', ['add', projRel]);
+          const diff = spawnSync('git', ['diff', '--cached', '--quiet'], { cwd: REPO_ROOT });
+          if (diff.status !== 0) {
+            runCmdLive('git', ['commit', '-m', `feat(agent): pass ${p}/5 verified (VERDICT: ${criticVerdict}) for ${projRel}`]);
+            runCmdLive('git', ['push']);
+          }
+        }
+
+        if (p === 5) {
+          console.log('[AUDIO MIX] Generating SFX bed + mixing audio/mix.wav...');
+          runCmdLive('node', ['host/cli.mjs', 'sound', projRel, '--lang', lang]);
+        }
+        console.log(`[PASS ${p}/5 SHIPPED] Machine=OK | Critic=${criticVerdict}`);
+        passed = true;
+        break;
       }
     }
+
     if (!passed) {
-      console.error(`[ABORT] Pass ${p}/5 did not pass its machine gate after ${maxRetries} attempts across [${engines.join(', ')}].`);
+      console.error(`[ABORT] Pass ${p}/5 did not pass Machine + Fresh Critic gates after ${maxRetries} attempts.`);
       process.exit(1);
     }
   }
-  console.log(`\n[ALL PASSES COMPLETE] ${projRel} passed Passes ${startPass}..${endPass} and is ready for 20-Runner Matrix Render!`);
+  console.log(`\n[ALL PASSES COMPLETE] ${projRel} passed Passes ${startPass}..${endPass} with Fresh Blind Critic YES!`);
 }
 
 main().catch((e) => { console.error(e); process.exit(1); });
