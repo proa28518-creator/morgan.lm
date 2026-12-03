@@ -129,14 +129,17 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           CZ_PYTHON: ${{ github.workspace }}/.venv/bin/python3
-          CZ_BLENDER: /usr/bin/blender
+          CZ_BLENDER: /usr/local/bin/blender
         run: |
+          git config user.name "General.x Agent"
+          git config user.email "agent@general-x.local"
           node scripts/run_autonomous_agent.mjs "${{ inputs.project }}" \
             --engine "${{ inputs.agent_engine }}" \
             --start-pass "${{ inputs.start_pass }}" \
             --end-pass 5 \
             --lang "${{ inputs.lang }}" \
-            --max-retries 2
+            --max-retries 2 \
+            --commit-per-pass
 
       - name: Upload Visual Review Sheet Artifact
         if: always()
