@@ -1,0 +1,9 @@
+node_modules/
+.venv/
+__pycache__/
+*.pyc
+projects/*/out/
+projects/*/.suite/review/tmp_sheet/
+projects/*/.suite/checks/
+*.tmp
+.DS_Store
