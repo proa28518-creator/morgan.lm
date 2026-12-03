@@ -1,4 +1,4 @@
-name: General.x — Autonomous 5-Pass Agent Producer
+name: General.x — Autonomous 5-Pass Agent Producer (With Blind Critic)
 
 on:
   workflow_dispatch:
@@ -16,7 +16,7 @@ on:
         required: true
         default: 'ar'
       agent_engine:
-        description: 'AI Coding Agent CLI'
+        description: 'Builder AI Agent CLI'
         required: true
         default: 'kilo'
         type: choice
@@ -28,9 +28,9 @@ on:
           - 'gemini-cli'
           - 'qwen-code'
       start_pass:
-        description: 'Start from Pass (1=Build, 3=Env+Post+Shading)'
+        description: 'Start from Pass (1=Build, 2=Camera, 3=Env+Post+Shading)'
         required: true
-        default: '3'
+        default: '1'
         type: choice
         options:
           - '1'
@@ -39,7 +39,7 @@ on:
           - '4'
           - '5'
       auto_render:
-        description: 'Auto-trigger 20-Runner Matrix Render after Pass 5 passes'
+        description: 'Auto-trigger 20-Runner Matrix Render after Pass 5 VERDICT: YES'
         required: true
         default: true
         type: boolean
@@ -120,14 +120,14 @@ jobs:
             CZ_PYTHON="$PWD/.venv/bin/python3" node host/cli.mjs align "${{ inputs.project }}" --vo "${{ inputs.voice_file }}" --lang "${{ inputs.lang }}"
           fi
 
-      - name: Run Autonomous 5-Pass Agent with Hard Machine Gates
+      - name: Run Autonomous 5-Pass Agent + Fresh Blind Critic (YES/NO)
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          OPENAI_BASE_URL: ${{ secrets.QWEN_BASE_URL }}
-          KILO_API_KEY: ${{ secrets.KILO_API_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          OPENAI_BASE_URL: ${{ secrets.QWEN_BASE_URL }}
+          KILO_API_KEY: ${{ secrets.KILO_API_KEY }}
           CZ_PYTHON: ${{ github.workspace }}/.venv/bin/python3
           CZ_BLENDER: /usr/local/bin/blender
         run: |
@@ -138,28 +138,22 @@ jobs:
             --start-pass "${{ inputs.start_pass }}" \
             --end-pass 5 \
             --lang "${{ inputs.lang }}" \
-            --max-retries 2 \
+            --max-retries 3 \
             --commit-per-pass
 
-      - name: Upload Visual Review Sheet Artifact
+      - name: Upload All Pass Sheets, Keyframes & Blind Critic Reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: agent-review-sheets
+          name: general-x-passes-and-critic-reports
           path: |
             ${{ inputs.project }}/.suite/review/film_sheet.jpg
+            ${{ inputs.project }}/.suite/review/pass*_sheet.jpg
+            ${{ inputs.project }}/.suite/review/pass*_status.json
+            ${{ inputs.project }}/.suite/frames/pass*/*.jpg
+            ${{ inputs.project }}/.suite/critic/*.report.md
             ${{ inputs.project }}/lessons/*.md
           if-no-files-found: ignore
-
-      - name: Commit & Push Completed 5-Pass Project
-        run: |
-          git config user.name "General.x Agent"
-          git config user.email "agent@general-x.local"
-          git add "${{ inputs.project }}"
-          if ! git diff --cached --quiet; then
-            git commit -m "feat(agent): complete Pass ${{ inputs.start_pass }}-5 for ${{ inputs.project }}"
-            git push
-          fi
 
       - name: Auto-Trigger 20-Runner Matrix Render
         if: ${{ inputs.auto_render == true }}
