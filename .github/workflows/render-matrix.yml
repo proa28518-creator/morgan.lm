@@ -1,0 +1,121 @@
+name: General.x — Turbo 20-Runner Matrix Render
+
+on:
+  workflow_dispatch:
+    inputs:
+      project:
+        description: 'Project folder path (e.g. projects/my_short)'
+        required: true
+        default: 'projects/my_short'
+      size:
+        description: 'Output resolution'
+        required: true
+        default: '1440x2560'
+        type: choice
+        options:
+          - '1080x1920'
+          - '1440x2560'
+      lang:
+        description: 'Captions language (ar / en)'
+        required: true
+        default: 'ar'
+      captions:
+        description: 'Burn captions into video'
+        required: true
+        default: true
+        type: boolean
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    outputs:
+      total_frames: ${{ steps.info.outputs.total_frames }}
+      fps: ${{ steps.info.outputs.fps }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '20' }
+      - run: npm ci || npm install
+      - run: npx playwright install chromium
+      - name: Ensure Arabic font
+        run: |
+          mkdir -p cartoon/lib/fonts
+          if [ ! -f cartoon/lib/fonts/Cairo-Black.ttf ]; then
+            curl -fsSL "https://github.com/google/fonts/raw/main/ofl/cairo/static/Cairo-Black.ttf" -o cartoon/lib/fonts/Cairo-Black.ttf
+          fi
+      - id: info
+        run: |
+          JSON=$(node host/cli.mjs check "${{ inputs.project }}" --scale 0.25 --lang "${{ inputs.lang }}" --json | tail -n 1)
+          echo "PROBE=$JSON"
+          TOTAL=$(node -e "const j=JSON.parse(process.argv[1]); console.log(j.N || Math.ceil(j.dur*(j.fps||30)))" "$JSON")
+          FPS=$(node -e "const j=JSON.parse(process.argv[1]); console.log(j.fps||30)" "$JSON")
+          echo "total_frames=$TOTAL" >> $GITHUB_OUTPUT
+          echo "fps=$FPS" >> $GITHUB_OUTPUT
+
+  render_chunk:
+    needs: probe
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: true
+      matrix:
+        chunk: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '20' }
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - run: npm ci || npm install
+      - run: npx playwright install chromium
+      - name: Ensure Arabic font
+        run: |
+          mkdir -p cartoon/lib/fonts
+          if [ ! -f cartoon/lib/fonts/Cairo-Black.ttf ]; then
+            curl -fsSL "https://github.com/google/fonts/raw/main/ofl/cairo/static/Cairo-Black.ttf" -o cartoon/lib/fonts/Cairo-Black.ttf
+          fi
+      - name: Render slice ${{ matrix.chunk }}/20
+        run: |
+          TOTAL=${{ needs.probe.outputs.total_frames }}
+          PER=$(( (TOTAL + 19) / 20 ))
+          FROM=$(( ${{ matrix.chunk }} * PER ))
+          TO=$(( FROM + PER ))
+          if [ "$TO" -gt "$TOTAL" ]; then TO=$TOTAL; fi
+          CAP_FLAG=""
+          if [ "${{ inputs.captions }}" != "true" ]; then CAP_FLAG="--no-captions"; fi
+          if [ "$FROM" -lt "$TO" ]; then
+            node host/cli.mjs export "${{ inputs.project }}" \
+              --out "chunk_${{ matrix.chunk }}.mp4" \
+              --size "${{ inputs.size }}" \
+              --lang "${{ inputs.lang }}" \
+              --workers 4 --format jpeg \
+              --from-frame "$FROM" --to-frame "$TO" $CAP_FLAG
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chunk-${{ matrix.chunk }}
+          path: "${{ inputs.project }}/chunk_${{ matrix.chunk }}.mp4"
+          if-no-files-found: ignore
+
+  stitch:
+    needs: [probe, render_chunk]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - uses: actions/download-artifact@v4
+        with:
+          path: chunks
+          pattern: chunk-*
+          merge-multiple: true
+      - name: Stitch 20 chunks + mux audio
+        run: |
+          ls -1 chunks/chunk_*.mp4 | sort -V | awk '{print "file '" $0 "'"}' > concat.txt
+          AUDIO="${{ inputs.project }}/audio/clean.wav"
+          if [ -f "$AUDIO" ]; then
+            ffmpeg -y -f concat -safe 0 -i concat.txt -i "$AUDIO" -map 0:v:0 -map 1:a:0 -c:v copy -c:a aac -b:a 192k -shortest final_render.mp4
+          else
+            ffmpeg -y -f concat -safe 0 -i concat.txt -c:v copy final_render.mp4
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: general-x-final-video
+          path: final_render.mp4
