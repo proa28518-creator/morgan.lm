@@ -1,20 +1,15 @@
 #!/usr/bin/env node
 /**
- * host/cli.mjs — Native Linux / GitHub CLI Host for General.x 3D Cartoon Shorts 5-Pass Engine.
- * Drives cartoon/engine.js (initFilm / F.frame(t)) through headless Chromium (Playwright) with zero changes to the engine.
- *
- * Commands:
- *   node host/cli.mjs init <project_dir> [--lang ar]
- *   node host/cli.mjs align <project_dir> --vo raw.mp3 [--lang ar]
- *   node host/cli.mjs pass <project_dir> <build|camera|environment|post|shading>
- *   node host/cli.mjs check <project_dir> [--lang ar]
- *   node host/cli.mjs frames <project_dir> --times 0,5,15,30 [--scale 1] [--lang ar]
- *   node host/cli.mjs sheet <project_dir> [--every 2] [--lang ar]
- *   node host/cli.mjs blender <project_dir> --script blender/build_set.py
- *   node host/cli.mjs export <project_dir> [--out out/final.mp4] [--size 1080x1920|1440x2560] [--no-captions] [--lang ar]
+ * host/cli.mjs — General.x 5-Pass 3D Cartoon Shorts Engine (Linux / GitHub Actions Turbo Edition)
+ * Features:
+ *   - Parallel multi-worker Chromium export (`--workers 4`) + fast JPEG 0.96 pipe (`--format jpeg|png`)
+ *   - Distributed chunk rendering (`--from-frame A --to-frame B`) for GitHub Actions Matrix (8-16 parallel runners)
+ *   - Hardware GPU acceleration toggle (`--gpu`), falling back to SwiftShader on CPU VMs
+ *   - Full 5-Pass toolset: init, align, pass, check, frames, sheet, tex, film-check, blender, export
  */
 import http from 'node:http';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -79,28 +74,35 @@ function startStaticServer(projectDir) {
   });
 }
 
+function chromiumArgs(useGpu) {
+  if (useGpu) return ['--enable-webgl', '--ignore-gpu-blocklist', '--no-sandbox'];
+  return ['--use-gl=angle', '--use-angle=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist', '--no-sandbox'];
+}
+
+async function openHostPage(browser, port, opts) {
+  const page = await browser.newPage({ viewport: { width: opts.width || 1440, height: opts.height || 2560 } });
+  page.on('pageerror', (e) => console.error('[PAGEERROR]', e.message));
+  await page.goto(`http://127.0.0.1:${port}/host/cartoon.html`, { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => window.__czReady === true);
+  const info = await page.evaluate((o) => window.__czInit(o), {
+    projectBase: '/project/',
+    film: opts.film || 'scenes/film.js',
+    size: opts.size || null,
+    width: opts.width || null,
+    height: opts.height || null,
+    captions: opts.captions !== false,
+    lang: opts.lang || null
+  });
+  return { page, info };
+}
+
 async function withHost(projectDir, opts, fn) {
   const { chromium } = await import('playwright');
   const { server, port } = await startStaticServer(projectDir);
-  const browser = await chromium.launch({
-    headless: true,
-    args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist', '--no-sandbox']
-  });
+  const browser = await chromium.launch({ headless: true, args: chromiumArgs(Boolean(opts.gpu)) });
   try {
-    const page = await browser.newPage({ viewport: { width: 1440, height: 2560 } });
-    page.on('pageerror', (e) => console.error('[PAGEERROR]', e.message));
-    await page.goto(`http://127.0.0.1:${port}/host/cartoon.html`, { waitUntil: 'domcontentloaded' });
-    await page.waitForFunction(() => window.__czReady === true);
-    const info = await page.evaluate((o) => window.__czInit(o), {
-      projectBase: '/project/',
-      film: opts.film || 'scenes/film.js',
-      size: opts.size || null,
-      width: opts.width || null,
-      height: opts.height || null,
-      captions: opts.captions !== false,
-      lang: opts.lang || null
-    });
-    return await fn(page, info);
+    const { page, info } = await openHostPage(browser, port, opts);
+    return await fn(page, info, browser, port);
   } finally {
     await browser.close();
     server.close();
@@ -111,6 +113,23 @@ function parseSize(sz) {
   if (!sz) return null;
   const [w, h] = sz.toLowerCase().split('x').map(Number);
   return (w > 0 && h > 0) ? [w, h] : null;
+}
+
+async function renderRangeToMp4(page, fStart, fEnd, fps, outPath, fmt) {
+  const isJpg = fmt !== 'png';
+  const mime = isJpg ? 'image/jpeg' : 'image/png';
+  const vcodec = isJpg ? 'mjpeg' : 'png';
+  const ffArgs = [
+    '-y', '-f', 'image2pipe', '-vcodec', vcodec, '-r', String(fps), '-i', '-',
+    '-c:v', 'libx264', '-preset', 'fast', '-crf', '16', '-pix_fmt', 'yuv420p', outPath
+  ];
+  const ff = spawn(process.env.CZ_FFMPEG || 'ffmpeg', ffArgs, { stdio: ['pipe', 'ignore', 'inherit'] });
+  for (let f = fStart; f < fEnd; f++) {
+    const { dataUrl } = await page.evaluate(({ sec, m }) => window.__czFrame(sec, m, 0.96), { sec: f / fps, m: mime });
+    ff.stdin.write(Buffer.from(dataUrl.split(',')[1], 'base64'));
+  }
+  ff.stdin.end();
+  await new Promise((res, rej) => ff.on('close', (c) => (c === 0 ? res() : rej(new Error(`ffmpeg exited ${c}`)))));
 }
 
 async function main() {
@@ -137,12 +156,9 @@ async function main() {
 
   if (cmd === 'pass') {
     const valid = ['build', 'camera', 'environment', 'post', 'shading'];
-    if (!valid.includes(extraArg)) {
-      console.error(`Pass must be one of: ${valid.join(', ')}`);
-      process.exit(1);
-    }
+    if (!valid.includes(extraArg)) { console.error(`Pass must be one of: ${valid.join(', ')}`); process.exit(1); }
     const stepFile = path.join(REPO_ROOT, 'skill/cartoon-shorts/steps', `${extraArg}.md`);
-    console.log(`=== PASS ${valid.indexOf(extraArg) + 1}/5: ${extraArg.toUpperCase()} ===`);
+    console.log(`=== GENERAL.X PASS ${valid.indexOf(extraArg) + 1}/5: ${extraArg.toUpperCase()} ===`);
     console.log(`Read & execute: ${stepFile}`);
     console.log(`Skill root:     ${path.join(REPO_ROOT, 'skill/cartoon-shorts/SKILL.md')}`);
     console.log(`Project dir:    ${projectDir}`);
@@ -163,7 +179,6 @@ async function main() {
     return;
   }
 
-
   if (cmd === 'tex') {
     const py = process.env.CZ_PYTHON || path.join(REPO_ROOT, '.venv/bin/python3');
     const kind = extraArg || opt.kind || 'check';
@@ -183,18 +198,39 @@ async function main() {
     process.exit(r.status ?? 0);
   }
 
+  if (cmd === 'blender') {
+    const bl = process.env.CZ_BLENDER || 'blender';
+    const script = path.resolve(projectDir, opt.script || 'blender/build_set.py');
+    const r = spawnSync(bl, ['-b', '--factory-startup', '-P', script], { cwd: projectDir, stdio: 'inherit' });
+    process.exit(r.status ?? 0);
+  }
+
+  const size = parseSize(opt.size);
+  const scale = opt.scale ? Number(opt.scale) : 1;
+  const baseW = size ? size[0] : 1080;
+  const baseH = size ? size[1] : 1920;
+  const useGpu = Boolean(opt.gpu);
+
+  if (cmd === 'check') {
+    await withHost(projectDir, { size, width: Math.round(baseW * scale), height: Math.round(baseH * scale), captions: !opt['no-captions'], lang: opt.lang, gpu: useGpu }, async (page, info) => {
+      const f0 = await page.evaluate(() => window.__czFrame(0));
+      const payload = { ...info, frame0_ms: Math.round(f0.ms) };
+      if (opt.json) console.log(JSON.stringify(payload));
+      else console.log('[OK] check_preview passed:', JSON.stringify(payload, null, 2));
+    });
+    return;
+  }
+
   if (cmd === 'film-check') {
     const py = process.env.CZ_PYTHON || path.join(REPO_ROOT, '.venv/bin/python3');
     const kind = extraArg || opt.kind || 'set';
     const valid = ['set', 'same', 'calm', 'flicker', 'shade_jumps'];
     if (!valid.includes(kind)) { console.error('film-check kind must be one of:', valid.join(', ')); process.exit(1); }
-
     const chkDir = path.join(projectDir, '.suite/checks', kind);
     const refDir = path.join(projectDir, '.suite/checks/baseline_same');
     fs.rmSync(chkDir, { recursive: true, force: true });
     fs.mkdirSync(chkDir, { recursive: true });
-
-    await withHost(projectDir, { size, width: Math.round(baseW * 0.5), height: Math.round(baseH * 0.5), captions: false, lang: opt.lang }, async (page, info) => {
+    await withHost(projectDir, { size, width: Math.round(baseW * 0.5), height: Math.round(baseH * 0.5), captions: false, lang: opt.lang, gpu: useGpu }, async (page, info) => {
       const fps = info.fps || 30;
       const fromT = opt.from ? Number(opt.from) : 0;
       const toT = opt.to ? Number(opt.to) : info.dur;
@@ -208,7 +244,6 @@ async function main() {
         if (idx > 600 && kind !== 'flicker') break;
       }
     });
-
     if (kind === 'same') {
       if (opt.reset || !fs.existsSync(refDir)) {
         fs.rmSync(refDir, { recursive: true, force: true });
@@ -229,36 +264,15 @@ async function main() {
     process.exit(r.status ?? 0);
   }
 
-  if (cmd === 'blender') {
-    const bl = process.env.CZ_BLENDER || 'blender';
-    const script = path.resolve(projectDir, opt.script || 'blender/build_set.py');
-    const r = spawnSync(bl, ['-b', '--factory-startup', '-P', script], { cwd: projectDir, stdio: 'inherit' });
-    process.exit(r.status ?? 0);
-  }
-
-  const size = parseSize(opt.size);
-  const scale = opt.scale ? Number(opt.scale) : 1;
-  const baseW = size ? size[0] : 1080;
-  const baseH = size ? size[1] : 1920;
-
-  if (cmd === 'check') {
-    await withHost(projectDir, { size, width: Math.round(baseW * scale), height: Math.round(baseH * scale), captions: !opt['no-captions'], lang: opt.lang }, async (page, info) => {
-      const f0 = await page.evaluate(() => window.__czFrame(0));
-      console.log('[OK] check_preview passed:', JSON.stringify({ ...info, frame0_ms: Math.round(f0.ms) }, null, 2));
-    });
-    return;
-  }
-
   if (cmd === 'frames') {
     const times = String(opt.times || '0').split(',').map(Number);
     const outDir = path.join(projectDir, '.suite/frames', opt.batch || 'batch_01');
     fs.mkdirSync(outDir, { recursive: true });
-    await withHost(projectDir, { size, width: Math.round(baseW * scale), height: Math.round(baseH * scale), captions: !opt['no-captions'], lang: opt.lang }, async (page) => {
+    await withHost(projectDir, { size, width: Math.round(baseW * scale), height: Math.round(baseH * scale), captions: !opt['no-captions'], lang: opt.lang, gpu: useGpu }, async (page) => {
       for (const t of times) {
         const { dataUrl } = await page.evaluate((sec) => window.__czFrame(sec, 'image/jpeg', 0.93), t);
-        const buf = Buffer.from(dataUrl.split(',')[1], 'base64');
         const fp = path.join(outDir, `t_${t.toFixed(2).replace('.', '_')}.jpg`);
-        fs.writeFileSync(fp, buf);
+        fs.writeFileSync(fp, Buffer.from(dataUrl.split(',')[1], 'base64'));
         console.log('  wrote', fp);
       }
     });
@@ -270,7 +284,7 @@ async function main() {
     const revDir = path.join(projectDir, '.suite/review/tmp_sheet');
     fs.rmSync(revDir, { recursive: true, force: true });
     fs.mkdirSync(revDir, { recursive: true });
-    await withHost(projectDir, { size, width: Math.round(baseW * 0.5), height: Math.round(baseH * 0.5), captions: !opt['no-captions'], lang: opt.lang }, async (page, info) => {
+    await withHost(projectDir, { size, width: Math.round(baseW * 0.5), height: Math.round(baseH * 0.5), captions: !opt['no-captions'], lang: opt.lang, gpu: useGpu }, async (page, info) => {
       let idx = 0;
       for (let t = 0; t <= info.dur; t += every) {
         const { dataUrl } = await page.evaluate((sec) => window.__czFrame(sec, 'image/jpeg', 0.9), t);
@@ -288,21 +302,54 @@ async function main() {
     const outFile = path.resolve(projectDir, opt.out || 'out/final.mp4');
     fs.mkdirSync(path.dirname(outFile), { recursive: true });
     const audioPath = path.join(projectDir, 'audio/clean.wav');
-    await withHost(projectDir, { size: [baseW, baseH], width: baseW, height: baseH, captions: !opt['no-captions'], lang: opt.lang }, async (page, info) => {
+    const fmt = (opt.format === 'png') ? 'png' : 'jpeg';
+    const workers = Math.max(1, Number(opt.workers || Math.min(4, os.cpus().length)));
+    const isChunkOnly = (opt['from-frame'] !== undefined || opt['to-frame'] !== undefined);
+
+    const hostOpts = { size: [baseW, baseH], width: baseW, height: baseH, captions: !opt['no-captions'], lang: opt.lang, gpu: useGpu };
+    await withHost(projectDir, hostOpts, async (page0, info, browser, port) => {
       const fps = info.fps || 30;
       const total = info.N || Math.ceil(info.dur * fps);
-      const ffArgs = ['-y', '-f', 'image2pipe', '-vcodec', 'png', '-r', String(fps), '-i', '-'];
-      if (fs.existsSync(audioPath)) ffArgs.push('-i', audioPath, '-map', '0:v:0', '-map', '1:a:0', '-c:a', 'aac', '-b:a', '192k');
-      ffArgs.push('-c:v', 'libx264', '-crf', '16', '-pix_fmt', 'yuv420p', '-shortest', outFile);
-      const ff = spawn(process.env.CZ_FFMPEG || 'ffmpeg', ffArgs, { stdio: ['pipe', 'inherit', 'inherit'] });
-      for (let f = 0; f < total; f++) {
-        const { dataUrl } = await page.evaluate((sec) => window.__czFrame(sec, 'image/png'), f / fps);
-        ff.stdin.write(Buffer.from(dataUrl.split(',')[1], 'base64'));
-        if (f % 60 === 0) console.log(`  rendered ${f}/${total} frames...`);
+      const fFrom = opt['from-frame'] !== undefined ? Math.max(0, Number(opt['from-frame'])) : 0;
+      const fTo = opt['to-frame'] !== undefined ? Math.min(total, Number(opt['to-frame'])) : total;
+      const count = Math.max(0, fTo - fFrom);
+      const effWorkers = Math.min(workers, Math.max(1, Math.ceil(count / 15)));
+
+      console.log(`[General.x Turbo] Rendering frames ${fFrom}..${fTo} (${count} frames) @ ${baseW}x${baseH} ${fps}fps | workers=${effWorkers} | pipe=${fmt} | gpu=${useGpu}`);
+      const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gx-export-'));
+      try {
+        const chunkFiles = [];
+        const jobs = [];
+        const perWorker = Math.ceil(count / effWorkers);
+        for (let w = 0; w < effWorkers; w++) {
+          const a = fFrom + w * perWorker;
+          const b = Math.min(fTo, a + perWorker);
+          if (a >= b) continue;
+          const chunkOut = path.join(tmpDir, `w${w}.mp4`);
+          chunkFiles.push(chunkOut);
+          jobs.push((async () => {
+            const p = (w === 0) ? page0 : (await openHostPage(browser, port, hostOpts)).page;
+            await renderRangeToMp4(p, a, b, fps, chunkOut, fmt);
+            if (w > 0) await p.close();
+            console.log(`  [worker ${w + 1}/${effWorkers}] done frames ${a}..${b}`);
+          })());
+        }
+        await Promise.all(jobs);
+
+        const listPath = path.join(tmpDir, 'concat.txt');
+        fs.writeFileSync(listPath, chunkFiles.map((f) => `file '${f.replace(/'/g, "'\\''")}'`).join('\n'));
+        const ffArgs = ['-y', '-f', 'concat', '-safe', '0', '-i', listPath];
+        if (!isChunkOnly && fs.existsSync(audioPath)) {
+          ffArgs.push('-i', audioPath, '-map', '0:v:0', '-map', '1:a:0', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-shortest', outFile);
+        } else {
+          ffArgs.push('-c:v', 'copy', outFile);
+        }
+        const r = spawnSync(process.env.CZ_FFMPEG || 'ffmpeg', ffArgs, { stdio: 'inherit' });
+        if (r.status !== 0) process.exit(r.status ?? 1);
+        console.log(`[DONE] Exported ${outFile} (${baseW}x${baseH} @ ${fps}fps)`);
+      } finally {
+        fs.rmSync(tmpDir, { recursive: true, force: true });
       }
-      ff.stdin.end();
-      await new Promise((res, rej) => ff.on('close', (c) => (c === 0 ? res() : rej(new Error(`ffmpeg exited ${c}`)))));
-      console.log(`[DONE] Exported ${outFile} (${baseW}x${baseH} @ ${fps}fps)`);
     });
   }
 }
