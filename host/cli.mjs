@@ -136,7 +136,7 @@ async function main() {
   const { pos, opt } = parseArgs(process.argv.slice(2));
   const [cmd, projArg, extraArg] = pos;
   if (!cmd || !projArg) {
-    console.log('Usage: node host/cli.mjs <init|align|pass|check|frames|sheet|tex|film-check|blender|export> <project_dir> [options]');
+    console.log('Usage: node host/cli.mjs <init|align|pass|check|frames|sheet|tex|film-check|blender|sound|export> <project_dir> [options]');
     process.exit(1);
   }
   const projectDir = path.resolve(projArg);
@@ -298,10 +298,42 @@ async function main() {
     return;
   }
 
+
+  if (cmd === 'sound') {
+    const py = process.env.CZ_PYTHON || (fs.existsSync(path.join(REPO_ROOT, '.venv/bin/python3')) ? path.join(REPO_ROOT, '.venv/bin/python3') : 'python3');
+    const audioDir = path.join(projectDir, 'audio');
+    const eventsPath = path.join(audioDir, 'events.json');
+    fs.mkdirSync(audioDir, { recursive: true });
+    if (!fs.existsSync(eventsPath)) {
+      await withHost(projectDir, { size: [540, 960], width: 540, height: 960, captions: false, lang: opt.lang, gpu: useGpu }, async (_p, info) => {
+        const shots = (info.shots || []).map((s, idx) => ({ t0: Number(s.t0 ?? s.start ?? 0), cut: s.cut !== false, name: s.name || `s${idx}` }));
+        fs.writeFileSync(eventsPath, JSON.stringify({ shots, sfx: [], style: 'cartoon', dur: info.dur || 60 }, null, 2));
+      });
+    }
+    const sdScript = path.join(REPO_ROOT, 'skill/cartoon-shorts/scripts/sound_design.py');
+    const sfxLib = path.join(REPO_ROOT, 'sfx');
+    const sdArgs = [sdScript, projectDir];
+    if (fs.existsSync(sfxLib)) sdArgs.push(sfxLib);
+    const r = spawnSync(py, sdArgs, { cwd: projectDir, stdio: 'inherit' });
+    const cleanWav = path.join(audioDir, 'clean.wav');
+    const sfxBed = path.join(audioDir, 'sfx_bed.wav');
+    const mixWav = path.join(audioDir, 'mix.wav');
+    if (r.status === 0 && fs.existsSync(cleanWav) && fs.existsSync(sfxBed)) {
+      const m = spawnSync(process.env.CZ_FFMPEG || 'ffmpeg', [
+        '-y', '-i', cleanWav, '-i', sfxBed,
+        '-filter_complex', '[0:a]volume=1.0[v];[1:a]volume=0.85[s];[v][s]amix=inputs=2:duration=first:dropout_transition=0,loudnorm=I=-14:TP=-1.5:LRA=11[aout]',
+        '-map', '[aout]', '-ar', '48000', '-ac', '2', mixWav
+      ], { stdio: 'inherit' });
+      if (m.status === 0) console.log(`[OK] Mixed voice + SFX -> ${mixWav}`);
+    }
+    return;
+  }
+
   if (cmd === 'export') {
     const outFile = path.resolve(projectDir, opt.out || 'out/final.mp4');
     fs.mkdirSync(path.dirname(outFile), { recursive: true });
-    const audioPath = path.join(projectDir, 'audio/clean.wav');
+    const mixPath = path.join(projectDir, 'audio/mix.wav');
+    const audioPath = fs.existsSync(mixPath) ? mixPath : path.join(projectDir, 'audio/clean.wav');
     const fmt = (opt.format === 'png') ? 'png' : 'jpeg';
     const workers = Math.max(1, Number(opt.workers || Math.min(4, os.cpus().length)));
     const isChunkOnly = (opt['from-frame'] !== undefined || opt['to-frame'] !== undefined);
