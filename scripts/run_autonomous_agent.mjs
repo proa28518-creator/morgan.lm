@@ -37,24 +37,30 @@ function runCmd(cmd, args, cwd = REPO_ROOT) {
   return { ok: r.status === 0, status: r.status ?? 1, out: (r.stdout || '') + '\n' + (r.stderr || '') };
 }
 
+function runCmdLive(cmd, args, cwd = REPO_ROOT) {
+  console.log(`\n$ ${cmd} ${args.join(' ')}`);
+  const r = spawnSync(cmd, args, { cwd, stdio: ['ignore', 'inherit', 'inherit'] });
+  return { ok: r.status === 0, status: r.status ?? 1, out: '' };
+}
+
 function invokeAgent(engine, promptText) {
   if (engine === 'claude-code') {
-    return runCmd('claude', ['-p', promptText, '--dangerously-skip-permissions']);
+    return runCmdLive('claude', ['-p', promptText, '--dangerously-skip-permissions']);
   }
   if (engine === 'gemini-cli') {
-    return runCmd('gemini', ['-p', promptText, '--yolo']);
+    return runCmdLive('gemini', ['-p', promptText, '--yolo']);
   }
   if (engine === 'codex') {
-    return runCmd('codex', ['exec', '--full-auto', promptText]);
+    return runCmdLive('codex', ['exec', '--full-auto', promptText]);
   }
   if (engine === 'qwen-code') {
-    return runCmd('qwen', ['-p', promptText, '--yolo']);
+    return runCmdLive('qwen', ['-p', promptText, '--yolo']);
   }
   if (engine === 'kilo') {
-    return runCmd('kilo', ['run', '--auto', promptText]);
+    return runCmdLive('kilo', ['run', '--auto', promptText]);
   }
   if (engine === 'opencode') {
-    return runCmd('opencode', ['run', '--auto', promptText]);
+    return runCmdLive('opencode', ['run', '--auto', promptText]);
   }
   throw new Error(`Unsupported agent engine: ${engine} (use kilo | opencode | codex | claude-code | gemini-cli | qwen-code)`);
 }
@@ -157,32 +163,47 @@ async function main() {
     console.error('Usage: node scripts/run_autonomous_agent.mjs <project_dir> [--engine kilo|opencode|codex|claude-code|gemini-cli|qwen-code] [--start-pass 1..5] [--end-pass 1..5] [--lang ar] [--max-retries 2]');
     process.exit(1);
   }
-  const engine = opt.engine || 'claude-code';
+  const engines = String(opt.engine || 'kilo,opencode,codex').split(',').map((s) => s.trim()).filter(Boolean);
   const startPass = Math.max(1, Math.min(5, Number(opt['start-pass'] || 1)));
   const endPass = Math.max(startPass, Math.min(5, Number(opt['end-pass'] || 5)));
   const lang = opt.lang || 'ar';
   const maxRetries = Math.max(1, Number(opt['max-retries'] || 2));
 
-  console.log(`=== General.x Autonomous Agent | project=${projRel} | engine=${engine} | passes=${startPass}..${endPass} | lang=${lang} ===`);
+  console.log(`=== General.x Autonomous Agent | project=${projRel} | engines=${engines.join(' -> ')} | passes=${startPass}..${endPass} | lang=${lang} ===`);
 
   for (let p = startPass; p <= endPass; p++) {
     let passed = false;
     let feedback = '';
-    for (let attempt = 1; attempt <= maxRetries; attempt++) {
-      console.log(`\n>>> [PASS ${p}/5 — Attempt ${attempt}/${maxRetries}]`);
-      const prompt = buildPassPrompt(p, projRel, lang, feedback);
-      invokeAgent(engine, prompt);
-      const gate = runMachineGate(p, projRel, lang);
-      if (gate.ok) {
-        console.log(`[GATE PASSED] Pass ${p}/5 verified clean.`);
-        passed = true;
-        break;
+    for (let attempt = 1; attempt <= maxRetries && !passed; attempt++) {
+      for (const eng of engines) {
+        console.log(`\n>>> [PASS ${p}/5 — Attempt ${attempt}/${maxRetries} | Engine: ${eng}]`);
+        const prompt = buildPassPrompt(p, projRel, lang, feedback);
+        const res = invokeAgent(eng, prompt);
+        if (!res.ok) {
+          console.warn(`[ENGINE FAILOVER] ${eng} exited ${res.status}; trying next fallback engine if available...`);
+          feedback = (res.out || '').slice(-1500);
+          continue;
+        }
+        const gate = runMachineGate(p, projRel, lang);
+        if (gate.ok) {
+          console.log(`[GATE PASSED] Pass ${p}/5 verified clean (engine=${eng}).`);
+          if (opt['commit-per-pass']) {
+            runCmdLive('git', ['add', projRel]);
+            const diff = spawnSync('git', ['diff', '--cached', '--quiet'], { cwd: REPO_ROOT });
+            if (diff.status !== 0) {
+              runCmdLive('git', ['commit', '-m', `feat(agent): pass ${p}/5 verified for ${projRel}`]);
+              runCmdLive('git', ['push']);
+            }
+          }
+          passed = true;
+          break;
+        }
+        feedback = gate.out;
+        console.warn(`[GATE FAILED] Pass ${p}/5 failed gate with ${eng}. Rotating / retrying...`);
       }
-      feedback = gate.out;
-      console.warn(`[GATE FAILED] Pass ${p}/5 failed attempt ${attempt}/${maxRetries}. Retrying with feedback...`);
     }
     if (!passed) {
-      console.error(`[ABORT] Pass ${p}/5 did not pass its machine gate after ${maxRetries} attempts.`);
+      console.error(`[ABORT] Pass ${p}/5 did not pass its machine gate after ${maxRetries} attempts across [${engines.join(', ')}].`);
       process.exit(1);
     }
   }
