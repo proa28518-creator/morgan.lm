@@ -1,4 +1,4 @@
-name: General.x — Autonomous 5-Pass Agent Producer (With Blind Critic)
+name: General.x — Autonomous 6-Stage Producer (Chained 36h Pipeline)
 
 on:
   workflow_dispatch:
@@ -28,11 +28,12 @@ on:
           - 'gemini-cli'
           - 'qwen-code'
       start_pass:
-        description: 'Start from Pass (1=Build, 2=Camera, 3=Env+Post+Shading)'
+        description: 'Start from Pass (0=Clause Director, 1=Build, 2=Camera, 3=Blender Env, 4=Post, 5=Shading)'
         required: true
-        default: '1'
+        default: '0'
         type: choice
         options:
+          - '0'
           - '1'
           - '2'
           - '3'
@@ -57,110 +58,142 @@ permissions:
   actions: write
 
 jobs:
-  autonomous_build:
+  pass_0_clause_director:
+    if: ${{ fromJSON(inputs.start_pass) <= 0 }}
     runs-on: ubuntu-latest
     timeout-minutes: 360
     steps:
       - uses: actions/checkout@v4
+      - uses: ./.github/actions/run-pass
         with:
-          fetch-depth: 0
+          pass_num: '0'
+          project: ${{ inputs.project }}
+          voice_file: ${{ inputs.voice_file }}
+          lang: ${{ inputs.lang }}
+          agent_engine: ${{ inputs.agent_engine }}
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          claude_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          gemini_api_key: ${{ secrets.GEMINI_API_KEY }}
+          openai_api_key: ${{ secrets.OPENAI_API_KEY }}
+          qwen_base_url: ${{ secrets.QWEN_BASE_URL }}
+          kilo_api_key: ${{ secrets.KILO_API_KEY }}
 
-      - uses: actions/setup-node@v4
-        with: { node-version: '20' }
-
-      - uses: actions/setup-python@v5
-        with: { python-version: '3.12' }
-
-      - name: Install System Tools (FFmpeg + Blender Headless)
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y ffmpeg curl xz-utils libgl1 libegl1 libxi6 libxrender1 libxkbcommon0 libsm6 libice6
-          # Blender 5.2.3 official build (the program requires Blender 4.2+/5.x;
-          # Ubuntu's apt blender is 4.0, below the requirement)
-          curl -fL -o /tmp/blender.tar.xz https://download.blender.org/release/Blender5.2/blender-5.2.3-linux-x64.tar.xz \
-            || curl -fL -o /tmp/blender.tar.xz https://mirrors.ocf.berkeley.edu/blender/release/Blender5.2/blender-5.2.3-linux-x64.tar.xz
-          sudo tar -xJf /tmp/blender.tar.xz -C /opt
-          sudo ln -sf /opt/blender-5.2.3-linux-x64/blender /usr/local/bin/blender
-          blender --version | head -n 1
-
-      - name: Install General.x Dependencies & Arabic Font
-        run: |
-          npm ci || npm install
-          npx playwright install chromium
-          python3 -m venv .venv
-          .venv/bin/pip install --upgrade pip
-          .venv/bin/pip install numpy scipy pillow stable-ts opencv-python-headless
-          mkdir -p cartoon/lib/fonts
-          if [ ! -f cartoon/lib/fonts/Cairo-Black.ttf ]; then
-            curl -fsSL "https://github.com/google/fonts/raw/main/ofl/cairo/static/Cairo-Black.ttf" -o cartoon/lib/fonts/Cairo-Black.ttf
-          fi
-
-      - name: Install Selected AI Agent CLI
-        run: |
-          if [ "${{ inputs.agent_engine }}" = "claude-code" ]; then
-            npm install -g @anthropic-ai/claude-code
-          elif [ "${{ inputs.agent_engine }}" = "gemini-cli" ]; then
-            npm install -g @google/gemini-cli
-          elif [ "${{ inputs.agent_engine }}" = "codex" ]; then
-            npm install -g @openai/codex
-          elif [ "${{ inputs.agent_engine }}" = "qwen-code" ]; then
-            npm install -g @qwen-code/qwen-code
-          elif [ "${{ inputs.agent_engine }}" = "kilo" ]; then
-            npm install -g @kilocode/cli
-          elif [ "${{ inputs.agent_engine }}" = "opencode" ]; then
-            npm install -g @opencode/cli
-          fi
-
-      - name: Init & Align Voice (if needed)
-        run: |
-          if [ ! -f "${{ inputs.project }}/project.json" ]; then
-            node host/cli.mjs init "${{ inputs.project }}" --lang "${{ inputs.lang }}"
-          fi
-          if [ -n "${{ inputs.voice_file }}" ] && [ -f "${{ inputs.voice_file }}" ]; then
-            CZ_PYTHON="$PWD/.venv/bin/python3" node host/cli.mjs align "${{ inputs.project }}" --vo "${{ inputs.voice_file }}" --lang "${{ inputs.lang }}"
-          fi
-
-      - name: Run Autonomous 5-Pass Agent + Fresh Blind Critic (YES/NO)
-        env:
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-          OPENAI_BASE_URL: ${{ secrets.QWEN_BASE_URL }}
-          KILO_API_KEY: ${{ secrets.KILO_API_KEY }}
-          CZ_PYTHON: ${{ github.workspace }}/.venv/bin/python3
-          CZ_BLENDER: /usr/local/bin/blender
-        run: |
-          git config user.name "General.x Agent"
-          git config user.email "agent@general-x.local"
-          node scripts/run_autonomous_agent.mjs "${{ inputs.project }}" \
-            --engine "${{ inputs.agent_engine }}" \
-            --start-pass "${{ inputs.start_pass }}" \
-            --end-pass 5 \
-            --lang "${{ inputs.lang }}" \
-            --max-retries 3 \
-            --commit-per-pass
-
-      - name: Upload All Pass Sheets, Keyframes & Blind Critic Reports
-        if: always()
-        uses: actions/upload-artifact@v4
+  pass_1_build:
+    needs: [pass_0_clause_director]
+    if: ${{ always() && (needs.pass_0_clause_director.result == 'success' || needs.pass_0_clause_director.result == 'skipped') && fromJSON(inputs.start_pass) <= 1 }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/run-pass
         with:
-          name: general-x-passes-and-critic-reports
-          path: |
-            ${{ inputs.project }}/.suite/review/film_sheet.jpg
-            ${{ inputs.project }}/.suite/review/pass*_sheet.jpg
-            ${{ inputs.project }}/.suite/review/pass*_status.json
-            ${{ inputs.project }}/.suite/frames/pass*/*.jpg
-            ${{ inputs.project }}/.suite/critic/*.report.md
-            ${{ inputs.project }}/lessons/*.md
-          if-no-files-found: ignore
+          pass_num: '1'
+          project: ${{ inputs.project }}
+          voice_file: ${{ inputs.voice_file }}
+          lang: ${{ inputs.lang }}
+          agent_engine: ${{ inputs.agent_engine }}
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          claude_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          gemini_api_key: ${{ secrets.GEMINI_API_KEY }}
+          openai_api_key: ${{ secrets.OPENAI_API_KEY }}
+          qwen_base_url: ${{ secrets.QWEN_BASE_URL }}
+          kilo_api_key: ${{ secrets.KILO_API_KEY }}
 
-      - name: Auto-Trigger 20-Runner Matrix Render
-        if: ${{ inputs.auto_render == true }}
+  pass_2_camera:
+    needs: [pass_1_build]
+    if: ${{ always() && (needs.pass_1_build.result == 'success' || needs.pass_1_build.result == 'skipped') && fromJSON(inputs.start_pass) <= 2 }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/run-pass
+        with:
+          pass_num: '2'
+          project: ${{ inputs.project }}
+          voice_file: ${{ inputs.voice_file }}
+          lang: ${{ inputs.lang }}
+          agent_engine: ${{ inputs.agent_engine }}
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          claude_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          gemini_api_key: ${{ secrets.GEMINI_API_KEY }}
+          openai_api_key: ${{ secrets.OPENAI_API_KEY }}
+          qwen_base_url: ${{ secrets.QWEN_BASE_URL }}
+          kilo_api_key: ${{ secrets.KILO_API_KEY }}
+
+  pass_3_blender_env:
+    needs: [pass_2_camera]
+    if: ${{ always() && (needs.pass_2_camera.result == 'success' || needs.pass_2_camera.result == 'skipped') && fromJSON(inputs.start_pass) <= 3 }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/run-pass
+        with:
+          pass_num: '3'
+          project: ${{ inputs.project }}
+          voice_file: ${{ inputs.voice_file }}
+          lang: ${{ inputs.lang }}
+          agent_engine: ${{ inputs.agent_engine }}
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          claude_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          gemini_api_key: ${{ secrets.GEMINI_API_KEY }}
+          openai_api_key: ${{ secrets.OPENAI_API_KEY }}
+          qwen_base_url: ${{ secrets.QWEN_BASE_URL }}
+          kilo_api_key: ${{ secrets.KILO_API_KEY }}
+
+  pass_4_post:
+    needs: [pass_3_blender_env]
+    if: ${{ always() && (needs.pass_3_blender_env.result == 'success' || needs.pass_3_blender_env.result == 'skipped') && fromJSON(inputs.start_pass) <= 4 }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/run-pass
+        with:
+          pass_num: '4'
+          project: ${{ inputs.project }}
+          voice_file: ${{ inputs.voice_file }}
+          lang: ${{ inputs.lang }}
+          agent_engine: ${{ inputs.agent_engine }}
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          claude_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          gemini_api_key: ${{ secrets.GEMINI_API_KEY }}
+          openai_api_key: ${{ secrets.OPENAI_API_KEY }}
+          qwen_base_url: ${{ secrets.QWEN_BASE_URL }}
+          kilo_api_key: ${{ secrets.KILO_API_KEY }}
+
+  pass_5_shading:
+    needs: [pass_4_post]
+    if: ${{ always() && (needs.pass_4_post.result == 'success' || needs.pass_4_post.result == 'skipped') && fromJSON(inputs.start_pass) <= 5 }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/run-pass
+        with:
+          pass_num: '5'
+          project: ${{ inputs.project }}
+          voice_file: ${{ inputs.voice_file }}
+          lang: ${{ inputs.lang }}
+          agent_engine: ${{ inputs.agent_engine }}
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          claude_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          gemini_api_key: ${{ secrets.GEMINI_API_KEY }}
+          openai_api_key: ${{ secrets.OPENAI_API_KEY }}
+          qwen_base_url: ${{ secrets.QWEN_BASE_URL }}
+          kilo_api_key: ${{ secrets.KILO_API_KEY }}
+
+  trigger_matrix_render:
+    needs: [pass_5_shading]
+    if: ${{ needs.pass_5_shading.result == 'success' && inputs.auto_render == true }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Auto-Trigger 20-Runner Matrix Render (With Captions ON)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh workflow run render-matrix.yml \
+            --repo "${{ github.repository }}" \
             -f project="${{ inputs.project }}" \
             -f size="${{ inputs.render_size }}" \
             -f lang="${{ inputs.lang }}" \
