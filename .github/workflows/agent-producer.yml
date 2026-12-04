@@ -30,7 +30,19 @@ on:
       critic_model:
         description: 'Vision model for Blind Critic (Passes 1-5)'
         required: false
-        default: 'nvidia/meta/llama-3.2-11b-vision-instruct'
+        default: 'gemini-3.5-flash'
+      critic_engine:
+        description: 'Engine for Blind Critic (gemini-cli = Google, uses GEMINI_API_KEY)'
+        required: false
+        default: 'gemini-cli'
+        type: choice
+        options:
+          - 'gemini-cli'
+          - 'opencode'
+          - 'kilo'
+          - 'codex'
+          - 'claude-code'
+          - 'qwen-code'
       start_pass:
         description: 'Start from Pass (0=Clause Director, 1=Build, 2=Camera, 3=Blender Env, 4=Post, 5=Shading)'
         required: true
@@ -78,6 +90,7 @@ jobs:
           lang: ${{ inputs.lang }}
           agent_engine: ${{ inputs.agent_engine }}
           critic_model: ${{ inputs.critic_model }}
+          critic_engine: ${{ inputs.critic_engine }}
           anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
           claude_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           gemini_api_key: ${{ secrets.GEMINI_API_KEY }}
@@ -104,6 +117,7 @@ jobs:
           lang: ${{ inputs.lang }}
           agent_engine: ${{ inputs.agent_engine }}
           critic_model: ${{ inputs.critic_model }}
+          critic_engine: ${{ inputs.critic_engine }}
           anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
           claude_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           gemini_api_key: ${{ secrets.GEMINI_API_KEY }}
@@ -130,6 +144,7 @@ jobs:
           lang: ${{ inputs.lang }}
           agent_engine: ${{ inputs.agent_engine }}
           critic_model: ${{ inputs.critic_model }}
+          critic_engine: ${{ inputs.critic_engine }}
           anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
           claude_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           gemini_api_key: ${{ secrets.GEMINI_API_KEY }}
@@ -156,6 +171,7 @@ jobs:
           lang: ${{ inputs.lang }}
           agent_engine: ${{ inputs.agent_engine }}
           critic_model: ${{ inputs.critic_model }}
+          critic_engine: ${{ inputs.critic_engine }}
           anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
           claude_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           gemini_api_key: ${{ secrets.GEMINI_API_KEY }}
@@ -182,6 +198,7 @@ jobs:
           lang: ${{ inputs.lang }}
           agent_engine: ${{ inputs.agent_engine }}
           critic_model: ${{ inputs.critic_model }}
+          critic_engine: ${{ inputs.critic_engine }}
           anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
           claude_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           gemini_api_key: ${{ secrets.GEMINI_API_KEY }}
@@ -208,6 +225,7 @@ jobs:
           lang: ${{ inputs.lang }}
           agent_engine: ${{ inputs.agent_engine }}
           critic_model: ${{ inputs.critic_model }}
+          critic_engine: ${{ inputs.critic_engine }}
           anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
           claude_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           gemini_api_key: ${{ secrets.GEMINI_API_KEY }}
