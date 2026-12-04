@@ -135,6 +135,7 @@ runs:
         ANTHROPIC_API_KEY: ${{ inputs.anthropic_api_key }}
         CLAUDE_CODE_OAUTH_TOKEN: ${{ inputs.claude_oauth_token }}
         GEMINI_API_KEY: ${{ inputs.gemini_api_key }}
+        GEMINI_CLI_TRUST_WORKSPACE: "true"
         OPENAI_API_KEY: ${{ inputs.openai_api_key }}
         OPENAI_BASE_URL: ${{ inputs.qwen_base_url }}
         KILO_API_KEY: ${{ inputs.kilo_api_key }}
