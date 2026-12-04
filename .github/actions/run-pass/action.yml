@@ -67,7 +67,7 @@ runs:
         python3 -m venv .venv
         .venv/bin/pip install --upgrade pip
         if [ "${{ inputs.pass_num }}" = "0" ]; then
-          .venv/bin/pip install pillow
+          .venv/bin/pip install pillow numpy
         else
           .venv/bin/pip install numpy scipy pillow stable-ts opencv-python-headless
         fi
