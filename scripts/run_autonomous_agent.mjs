@@ -36,22 +36,30 @@ function parseArgs(argv) {
   return { pos, opt };
 }
 
-function runCmdCapture(cmd, args, cwd = REPO_ROOT) {
+function runCmdCapture(cmd, args, cwd = REPO_ROOT, timeoutMs = 45 * 60 * 1000) {
   console.log(`\n$ ${cmd} ${args.join(' ')}`);
-  const r = spawnSync(cmd, args, { cwd, encoding: 'utf-8', stdio: ['ignore', 'pipe', 'pipe'] });
+  const r = spawnSync(cmd, args, { cwd, encoding: 'utf-8', stdio: ['ignore', 'pipe', 'pipe'], timeout: timeoutMs });
   if (r.stdout) process.stdout.write(r.stdout);
   if (r.stderr) process.stderr.write(r.stderr);
+  if (r.signal === 'SIGTERM' || r.error?.code === 'ETIMEDOUT') {
+    console.error(`[TIMEOUT] Command exceeded ${Math.round(timeoutMs / 60000)}m and was terminated.`);
+  }
   return { ok: r.status === 0, status: r.status ?? 1, out: (r.stdout || '') + '\n' + (r.stderr || '') };
 }
 
-function runCmdLive(cmd, args, cwd = REPO_ROOT) {
+function runCmdLive(cmd, args, cwd = REPO_ROOT, timeoutMs = 45 * 60 * 1000) {
   console.log(`\n$ ${cmd} ${args.join(' ')}`);
-  const r = spawnSync(cmd, args, { cwd, stdio: ['ignore', 'inherit', 'inherit'] });
+  const r = spawnSync(cmd, args, { cwd, stdio: ['ignore', 'inherit', 'inherit'], timeout: timeoutMs });
+  if (r.signal === 'SIGTERM' || r.error?.code === 'ETIMEDOUT') {
+    console.error(`[TIMEOUT] Command exceeded ${Math.round(timeoutMs / 60000)}m and was terminated.`);
+  }
   return { ok: r.status === 0, status: r.status ?? 1, out: '' };
 }
 
-function invokeAgent(engine, promptText, capture = false) {
-  const runner = capture ? runCmdCapture : runCmdLive;
+function invokeAgent(engine, promptText, isCritic = false) {
+  // Always stream LIVE so GitHub Actions logs never look frozen; cap critic at 18m, builder at 45m
+  const timeoutMs = isCritic ? 18 * 60 * 1000 : 45 * 60 * 1000;
+  const runner = (c, a) => runCmdLive(c, a, REPO_ROOT, timeoutMs);
   if (engine === 'claude-code') return runner('claude', ['-p', promptText, '--dangerously-skip-permissions']);
   if (engine === 'gemini-cli') return runner('gemini', ['-p', promptText, '--yolo']);
   if (engine === 'codex') return runner('codex', ['exec', '--full-auto', promptText]);
