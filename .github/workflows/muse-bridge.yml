@@ -1,0 +1,285 @@
+name: General.x — Muse Bridge Factory (Zero-API Gate, Blender & Artifacts)
+
+on:
+  push:
+    paths:
+      - 'projects/**/.bridge/request.json'
+  workflow_dispatch:
+    inputs:
+      project:
+        description: 'Project folder (e.g. projects/henry-molaison)'
+        required: true
+        default: 'projects/henry-molaison'
+      pass:
+        description: 'Pass to verify (0=Clause Plan, 1=Build, 2=Camera, 3=Blender Env, 4=Post, 5=Shading)'
+        required: true
+        default: '0'
+        type: choice
+        options:
+          - '0'
+          - '1'
+          - '2'
+          - '3'
+          - '4'
+          - '5'
+      lang:
+        description: 'Language (ar / en)'
+        required: true
+        default: 'ar'
+      trigger_render:
+        description: 'On Pass 5 PASS, trigger 20-Runner Matrix Render automatically'
+        required: true
+        default: false
+        type: boolean
+      render_size:
+        description: 'Final Matrix Render Resolution'
+        required: true
+        default: '1440x2560'
+        type: choice
+        options:
+          - '1080x1920'
+          - '1440x2560'
+
+permissions:
+  contents: read
+  actions: write
+
+jobs:
+  bridge_factory:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+          fetch-depth: 2
+
+      - name: Resolve Bridge Request (Zero Secrets, Read-Only Repo)
+        id: req
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "project=${{ inputs.project }}" >> "$GITHUB_OUTPUT"
+            echo "pass=${{ inputs.pass }}" >> "$GITHUB_OUTPUT"
+            echo "lang=${{ inputs.lang }}" >> "$GITHUB_OUTPUT"
+            echo "round=1" >> "$GITHUB_OUTPUT"
+            echo "trigger_render=${{ inputs.trigger_render }}" >> "$GITHUB_OUTPUT"
+            echo "render_size=${{ inputs.render_size }}" >> "$GITHUB_OUTPUT"
+          else
+            REQ_FILE=$(git diff --name-only HEAD~1 HEAD -- 'projects/**/.bridge/request.json' | head -n 1 || true)
+            if [ -z "$REQ_FILE" ] || [ ! -f "$REQ_FILE" ]; then
+              REQ_FILE=$(find projects -path '*/.bridge/request.json' | head -n 1)
+            fi
+            echo "[BRIDGE] Reading $REQ_FILE"
+            node -e "
+              const fs = require('fs');
+              const r = JSON.parse(fs.readFileSync(process.argv[1], 'utf-8'));
+              const out = process.env.GITHUB_OUTPUT;
+              fs.appendFileSync(out, 'project=' + (r.project || '') + '\n');
+              fs.appendFileSync(out, 'pass=' + String(r.pass ?? 0) + '\n');
+              fs.appendFileSync(out, 'lang=' + (r.lang || 'ar') + '\n');
+              fs.appendFileSync(out, 'round=' + String(r.round || 1) + '\n');
+              fs.appendFileSync(out, 'trigger_render=' + String(Boolean(r.trigger_render)) + '\n');
+              fs.appendFileSync(out, 'render_size=' + (r.render_size || '1440x2560') + '\n');
+            " "$REQ_FILE"
+          fi
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install System Tools (FFmpeg; NLUUG Blender 5.2.3 ONLY on Pass 3)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg xz-utils
+          if [ "${{ steps.req.outputs.pass }}" = "3" ]; then
+            echo "[BLENDER] Downloading Blender 5.2.3 LTS from NLUUG..."
+            curl -fsSL "https://ftp.nluug.nl/pub/graphics/blender/release/Blender5.2/blender-5.2.3-linux-x64.tar.xz" -o /tmp/blender.tar.xz \
+              || curl -fsSL "https://download.blender.org/release/Blender5.2/blender-5.2.3-linux-x64.tar.xz" -o /tmp/blender.tar.xz
+            sudo mkdir -p /opt/blender
+            sudo tar -xf /tmp/blender.tar.xz -C /opt/blender --strip-components=1
+            sudo ln -sf /opt/blender/blender /usr/local/bin/blender
+            rm -f /tmp/blender.tar.xz
+            /usr/local/bin/blender --version
+          fi
+
+      - name: Install General.x Runtime & Arabic Font (Zero AI CLIs)
+        run: |
+          npm ci || npm install
+          if [ "${{ steps.req.outputs.pass }}" != "0" ]; then
+            npx playwright install chromium
+          fi
+          python3 -m venv .venv
+          .venv/bin/pip install --upgrade pip
+          if [ "${{ steps.req.outputs.pass }}" = "0" ]; then
+            .venv/bin/pip install pillow numpy
+          else
+            .venv/bin/pip install numpy scipy pillow opencv-python-headless
+          fi
+          mkdir -p cartoon/lib/fonts
+          if [ ! -f cartoon/lib/fonts/Cairo-Black.ttf ]; then
+            curl -fsSL "https://github.com/google/fonts/raw/main/ofl/cairo/static/Cairo-Black.ttf" -o cartoon/lib/fonts/Cairo-Black.ttf
+          fi
+
+      - name: Run Deterministic Pass ${{ steps.req.outputs.pass }} Gates + Snapshots + Blind Mix
+        id: gate
+        env:
+          CZ_PYTHON: ${{ github.workspace }}/.venv/bin/python3
+          CZ_BLENDER: /usr/local/bin/blender
+          PROJ: ${{ steps.req.outputs.project }}
+          PASS: ${{ steps.req.outputs.pass }}
+          LANG_CODE: ${{ steps.req.outputs.lang }}
+          ROUND: ${{ steps.req.outputs.round }}
+        run: |
+          set +e
+          mkdir -p "$PROJ/.suite/bridge" "$PROJ/.suite/review" "$PROJ/.suite/frames/pass${PASS}"
+          LOG="$PROJ/.suite/bridge/gate_log.txt"
+          : > "$LOG"
+          GATE_OK=1
+          FAIL_REASON=""
+
+          run_step() {
+            echo "=== STEP: $* ===" | tee -a "$LOG"
+            "$@" 2>&1 | tee -a "$LOG"
+            local rc=${PIPESTATUS[0]}
+            if [ "$rc" -ne 0 ]; then
+              GATE_OK=0
+              FAIL_REASON="${FAIL_REASON}${FAIL_REASON:+ ; }FAILED($rc): $*"
+              return "$rc"
+            fi
+            return 0
+          }
+
+          if [ "$PASS" = "0" ]; then
+            run_step node host/cli.mjs slice "$PROJ"
+            if [ -f "$PROJ/scenes/SHOT_PLAN.json" ]; then
+              run_step node host/cli.mjs film-check "$PROJ" plan
+            else
+              echo "[INFO] No scenes/SHOT_PLAN.json yet — CLAUSES.json & SHOT_PLAN.template.json generated for Muse." | tee -a "$LOG"
+              GATE_OK=0
+              FAIL_REASON="SHOT_PLAN_NOT_AUTHORED_YET: Download CLAUSES.json, author scenes/SHOT_PLAN.json, and push again."
+            fi
+          else
+            # Fast syntax guard before opening Chromium
+            if [ -f "$PROJ/scenes/film.js" ]; then
+              run_step node --check "$PROJ/scenes/film.js"
+            fi
+
+            if [ "$PASS" = "1" ]; then
+              run_step node host/cli.mjs check "$PROJ" --scale 0.5 --lang "$LANG_CODE"
+              run_step node host/cli.mjs film-check "$PROJ" quality --lang "$LANG_CODE"
+              if [ -f "$PROJ/scenes/SHOT_PLAN.json" ]; then
+                run_step node host/cli.mjs film-check "$PROJ" plan
+              fi
+            elif [ "$PASS" = "2" ]; then
+              run_step node host/cli.mjs check "$PROJ" --scale 0.5 --lang "$LANG_CODE"
+              run_step node host/cli.mjs film-check "$PROJ" pacing
+              run_step node host/cli.mjs film-check "$PROJ" quality --lang "$LANG_CODE"
+              if [ -f "$PROJ/scenes/SHOT_PLAN.json" ]; then
+                run_step node host/cli.mjs film-check "$PROJ" plan --with-film
+              fi
+              run_step node host/cli.mjs film-check "$PROJ" same --reset
+            elif [ "$PASS" = "3" ]; then
+              # ALWAYS rebuild Blender sets fresh and verify .glb outputs were freshly written!
+              MARKER="/tmp/blender_start_marker"
+              touch "$MARKER"
+              sleep 1
+              run_step node host/cli.mjs blender "$PROJ" --script blender/build_set.py
+              FRESH_GLBS=$(find "$PROJ/assets/set" -name '*.glb' -size +0c -newer "$MARKER" 2>/dev/null | wc -l)
+              echo "[BLENDER CHECK] Freshly rebuilt .glb files: $FRESH_GLBS" | tee -a "$LOG"
+              if [ "$FRESH_GLBS" -lt 1 ]; then
+                GATE_OK=0
+                FAIL_REASON="${FAIL_REASON}${FAIL_REASON:+ ; }BLENDER_NO_FRESH_GLB: blender/build_set.py produced 0 fresh .glb files in assets/set/"
+              fi
+              run_step node host/cli.mjs tex "$PROJ" procedural
+              run_step node host/cli.mjs tex "$PROJ" tiles
+              run_step node host/cli.mjs tex "$PROJ" check
+              run_step node host/cli.mjs check "$PROJ" --scale 0.5 --lang "$LANG_CODE"
+              run_step node host/cli.mjs film-check "$PROJ" set
+            elif [ "$PASS" = "4" ]; then
+              run_step node host/cli.mjs check "$PROJ" --scale 0.5 --lang "$LANG_CODE"
+              run_step node host/cli.mjs film-check "$PROJ" flicker
+              run_step node host/cli.mjs film-check "$PROJ" set
+            elif [ "$PASS" = "5" ]; then
+              run_step node host/cli.mjs check "$PROJ" --scale 0.5 --lang "$LANG_CODE"
+              run_step node host/cli.mjs film-check "$PROJ" shade_jumps
+              run_step node host/cli.mjs film-check "$PROJ" calm
+              run_step node host/cli.mjs sound "$PROJ" --lang "$LANG_CODE"
+            fi
+
+            # Render review sheet + 6 full-res keyframes + blind_mix shuffled images (even on gate failure so Muse can visually diagnose!)
+            node host/cli.mjs sheet "$PROJ" --every 2 --lang "$LANG_CODE" 2>&1 | tee -a "$LOG" || true
+            if [ -f "$PROJ/.suite/review/film_sheet.jpg" ]; then
+              cp "$PROJ/.suite/review/film_sheet.jpg" "$PROJ/.suite/review/pass${PASS}_sheet.jpg"
+            fi
+            DUR=$(node host/cli.mjs check "$PROJ" --scale 0.25 --lang "$LANG_CODE" --json 2>/dev/null | grep '^{' | tail -n 1 | node -e "const d=require('fs').readFileSync(0,'utf8'); try{console.log(Math.max(6,Number(JSON.parse(d).dur)||48))}catch{console.log(48)}")
+            TIMES=$(node -e "const d=Number(process.argv[1]); console.log([0,0.16,0.34,0.52,0.72,0.9].map(k=>(d*k).toFixed(2)).join(','))" "$DUR")
+            node host/cli.mjs frames "$PROJ" --times "$TIMES" --scale 1 --batch "pass${PASS}" --lang "$LANG_CODE" 2>&1 | tee -a "$LOG" || true
+            "$CZ_PYTHON" scripts/blind_mix.py --repo-root "$PWD" --project "$PWD/$PROJ" --pass-num "$PASS" --round-num "$ROUND" 2>&1 | tee -a "$LOG" || true
+          fi
+
+          # Write structured gate_result.json (v12.2 review fix: GATE_OK/FAIL_REASON must reach node via env, not argv)
+          GATE_OK="$GATE_OK" FAIL_REASON="$FAIL_REASON" node -e "
+            const fs = require('fs');
+            const out = {
+              project: process.env.PROJ,
+              pass: Number(process.env.PASS),
+              round: Number(process.env.ROUND),
+              passed: process.env.GATE_OK === '1',
+              fail_reason: process.env.FAIL_REASON || null,
+              commit_sha: process.env.GITHUB_SHA,
+              run_id: process.env.GITHUB_RUN_ID,
+              timestamp: new Date().toISOString()
+            };
+            fs.writeFileSync(process.env.PROJ + '/.suite/bridge/gate_result.json', JSON.stringify(out, null, 2));
+          "
+
+          echo "passed=$([ "$GATE_OK" = "1" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          cat "$PROJ/.suite/bridge/gate_result.json"
+
+      - name: Upload Artifact 1 — Orchestrator Gate Results, Logs & Sheets (NO commits back!)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: muse-bridge-pass-${{ steps.req.outputs.pass }}-r${{ steps.req.outputs.round }}-gate
+          path: |
+            ${{ steps.req.outputs.project }}/.suite/bridge/gate_result.json
+            ${{ steps.req.outputs.project }}/.suite/bridge/gate_log.txt
+            ${{ steps.req.outputs.project }}/scenes/CLAUSES.json
+            ${{ steps.req.outputs.project }}/scenes/SHOT_PLAN.template.json
+            ${{ steps.req.outputs.project }}/scenes/SHOT_PLAN.json
+            ${{ steps.req.outputs.project }}/.suite/review/pass${{ steps.req.outputs.pass }}_sheet.jpg
+            ${{ steps.req.outputs.project }}/.suite/frames/pass${{ steps.req.outputs.pass }}/*.jpg
+            ${{ steps.req.outputs.project }}/.suite/critic/pass${{ steps.req.outputs.pass }}_r${{ steps.req.outputs.round }}/.key.txt
+          if-no-files-found: ignore
+
+      - name: Upload Artifact 2 — Clean Shuffled Images ONLY for Fresh Blind Critic Subagent
+        if: always() && steps.req.outputs.pass != '0'
+        uses: actions/upload-artifact@v4
+        with:
+          name: muse-bridge-pass-${{ steps.req.outputs.pass }}-r${{ steps.req.outputs.round }}-blind-critic-images
+          path: |
+            ${{ steps.req.outputs.project }}/.suite/critic/pass${{ steps.req.outputs.pass }}_r${{ steps.req.outputs.round }}/p*.jpg
+            ${{ steps.req.outputs.project }}/.suite/review/pass${{ steps.req.outputs.pass }}_sheet.jpg
+          if-no-files-found: ignore
+
+      - name: Fail Job Clearly If Machine Gate Failed
+        if: steps.gate.outputs.passed != 'true'
+        run: |
+          echo "[BRIDGE GATE FAILED] Download artifact 'muse-bridge-pass-${{ steps.req.outputs.pass }}-r${{ steps.req.outputs.round }}-gate' to inspect exact errors and frames."
+          exit 1
+
+      - name: Auto-Trigger 20-Runner Matrix Render (Pass 5 Verified + trigger_render=true)
+        if: steps.req.outputs.pass == '5' && steps.gate.outputs.passed == 'true' && steps.req.outputs.trigger_render == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh workflow run render-matrix.yml \
+            --repo "${{ github.repository }}" \
+            -f project="${{ steps.req.outputs.project }}" \
+            -f size="${{ steps.req.outputs.render_size }}" \
+            -f lang="${{ steps.req.outputs.lang }}" \
+            -f captions=true
