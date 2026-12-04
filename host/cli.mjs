@@ -173,7 +173,7 @@ async function main() {
     fs.mkdirSync(path.join(projectDir, 'audio'), { recursive: true });
     const r1 = spawnSync(py, [path.join(REPO_ROOT, 'tools/voice_trim.py'), '--in', voIn, '--out', cleanWav], { stdio: 'inherit' });
     if (r1.status !== 0) process.exit(r1.status ?? 1);
-    const r2 = spawnSync(py, [path.join(REPO_ROOT, 'tools/speech/stable_ts_transcribe.py'), cleanWav, '--out', cleanJson, '--lang', opt.lang || 'ar'], { stdio: 'inherit' });
+    const r2 = spawnSync(py, [path.join(REPO_ROOT, 'tools/speech/stable_ts_transcribe.py'), cleanWav, '--out', path.join(projectDir, 'audio'), '--lang', opt.lang || 'ar'], { stdio: 'inherit' });
     if (r2.status !== 0) process.exit(r2.status ?? 1);
     console.log(`[OK] Voice aligned -> ${cleanWav}, ${cleanJson}`);
     return;
