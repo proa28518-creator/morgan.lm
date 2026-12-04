@@ -80,7 +80,7 @@ jobs:
 
   pass_1_build:
     needs: [pass_0_clause_director]
-    if: ${{ always() && (needs.pass_0_clause_director.result == 'success' || needs.pass_0_clause_director.result == 'skipped') && fromJSON(inputs.start_pass) <= 1 }}
+    if: ${{ always() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') && fromJSON(inputs.start_pass) <= 1 }}
     runs-on: ubuntu-latest
     timeout-minutes: 360
     steps:
@@ -100,8 +100,8 @@ jobs:
           kilo_api_key: ${{ secrets.KILO_API_KEY }}
 
   pass_2_camera:
-    needs: [pass_1_build]
-    if: ${{ always() && (needs.pass_1_build.result == 'success' || needs.pass_1_build.result == 'skipped') && fromJSON(inputs.start_pass) <= 2 }}
+    needs: [pass_0_clause_director, pass_1_build]
+    if: ${{ always() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') && fromJSON(inputs.start_pass) <= 2 }}
     runs-on: ubuntu-latest
     timeout-minutes: 360
     steps:
@@ -121,8 +121,8 @@ jobs:
           kilo_api_key: ${{ secrets.KILO_API_KEY }}
 
   pass_3_blender_env:
-    needs: [pass_2_camera]
-    if: ${{ always() && (needs.pass_2_camera.result == 'success' || needs.pass_2_camera.result == 'skipped') && fromJSON(inputs.start_pass) <= 3 }}
+    needs: [pass_0_clause_director, pass_1_build, pass_2_camera]
+    if: ${{ always() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') && fromJSON(inputs.start_pass) <= 3 }}
     runs-on: ubuntu-latest
     timeout-minutes: 360
     steps:
@@ -142,8 +142,8 @@ jobs:
           kilo_api_key: ${{ secrets.KILO_API_KEY }}
 
   pass_4_post:
-    needs: [pass_3_blender_env]
-    if: ${{ always() && (needs.pass_3_blender_env.result == 'success' || needs.pass_3_blender_env.result == 'skipped') && fromJSON(inputs.start_pass) <= 4 }}
+    needs: [pass_0_clause_director, pass_1_build, pass_2_camera, pass_3_blender_env]
+    if: ${{ always() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') && fromJSON(inputs.start_pass) <= 4 }}
     runs-on: ubuntu-latest
     timeout-minutes: 360
     steps:
@@ -163,8 +163,8 @@ jobs:
           kilo_api_key: ${{ secrets.KILO_API_KEY }}
 
   pass_5_shading:
-    needs: [pass_4_post]
-    if: ${{ always() && (needs.pass_4_post.result == 'success' || needs.pass_4_post.result == 'skipped') && fromJSON(inputs.start_pass) <= 5 }}
+    needs: [pass_0_clause_director, pass_1_build, pass_2_camera, pass_3_blender_env, pass_4_post]
+    if: ${{ always() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') && fromJSON(inputs.start_pass) <= 5 }}
     runs-on: ubuntu-latest
     timeout-minutes: 360
     steps:
@@ -184,7 +184,7 @@ jobs:
           kilo_api_key: ${{ secrets.KILO_API_KEY }}
 
   trigger_matrix_render:
-    needs: [pass_5_shading]
+    needs: [pass_0_clause_director, pass_1_build, pass_2_camera, pass_3_blender_env, pass_4_post, pass_5_shading]
     if: ${{ needs.pass_5_shading.result == 'success' && inputs.auto_render == true }}
     runs-on: ubuntu-latest
     steps:
