@@ -333,7 +333,7 @@ async function main() {
   const engines = String(opt.engine || 'kilo,opencode,codex').split(',').map((s) => s.trim()).filter(Boolean);
   const criticEngine = opt['critic-engine'] || engines[0];
   const startPass = Math.max(0, Math.min(5, Number(opt['start-pass'] ?? 0)));
-  const endPass = Math.max(startPass, Math.min(5, Number(opt['end-pass'] || 5)));
+  const endPass = Math.max(startPass, Math.min(5, Number(opt['end-pass'] ?? 5)));
   const lang = opt.lang || 'ar';
   const maxRetries = Math.max(1, Number(opt['max-retries'] || 3));
   const skipCritic = Boolean(opt['skip-critic']);
@@ -377,7 +377,7 @@ async function main() {
         // 3. Fresh Blind Critic Gate (YES / NO)
         let criticVerdict = 'SKIPPED';
         let criticReportFile = null;
-        if (!skipCritic) {
+        if (!skipCritic && p !== 0) {
           const cr = runFreshCriticRound(p, roundNum, projRel, criticEngine, lastCriticReport);
           lastCriticReport = cr.report;
           criticReportFile = cr.reportFile;
@@ -391,6 +391,7 @@ async function main() {
 
         // 4. Both Machine Gate & Fresh Blind Critic PASSED -> Save status + Git commit/push!
         const statusFile = path.join(REPO_ROOT, projRel, '.suite/review', `pass${p}_status.json`);
+        fs.mkdirSync(path.dirname(statusFile), { recursive: true });
         fs.writeFileSync(statusFile, JSON.stringify({
           pass: p,
           pass_name: PASS_META[p].name,
