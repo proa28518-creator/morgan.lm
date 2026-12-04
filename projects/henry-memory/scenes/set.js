@@ -123,14 +123,16 @@ export async function buildSet(THREE, scene, opts = {}, kit) {
     SP(brain, 1.05, bm, .55, 0, 0, { s: [1.0, .82, 1.35] });
     SP(brain, .5, mat('#c97b8a'), 0, -.62, .35, { s: [1.3, .6, 1.0] });
     CY(brain, .16, .2, .8, mat('#b06a7a'), 0, -1.0, -.3);
-    const halo = new THREE.Mesh(new THREE.TorusGeometry(1.95, .05, 8, 48), glow('#ffb3c2')); halo.rotation.x = Math.PI / 2.4; halo.position.y = -.3; brain.add(halo);
+    // flat ring low around the brain's base: never crosses the counter plane above it (fault 1 fix)
+    const halo = new THREE.Mesh(new THREE.TorusGeometry(1.8, .05, 8, 48), glow('#ffb3c2')); halo.rotation.x = Math.PI / 2; halo.position.y = -.85; brain.add(halo);
     // the 2% counter: three stacked prints crossfading 0% -> 1% -> 2% across C01
     const pct = ['0%', '1%', '2%'].map((s, i) => sign(brain, s, 1.7, .85, 0, .15, 1.55, { fg: '#ffd9e2', transparent: true, opacity: i === 0 ? 1 : 0, fs: .8 }));
     // scale readout panel for C02 (the brain tips the scales)
-    const panel = new THREE.Group(); panel.position.set(2.9, 1.9, -1.4); panel.rotation.y = -.5; p.add(panel); points.readout = panel;
+    const panel = new THREE.Group(); panel.position.set(2.9, 1.9, -1.4); panel.rotation.y = -.15; p.add(panel); points.readout = panel;
     B(panel, 2.6, 1.7, .08, mat('#1c2029'), 0, 0, 0);
-    const rdKg = sign(panel, '1.4 kg', 2.2, .8, 0, .3, .06, { fg: '#ffe9a8', fs: .8 });
-    const rdPct = sign(panel, '2% of body weight', 2.3, .55, 0, -.42, .06, { fg: '#9fe8ff', fs: .62 });
+    // font sizes fit the canvas: "1.4 kg" ~422px on 512, "2% of body weight" ~762px on 1024 (fault 6a: both were clipped in-texture)
+    const rdKg = sign(panel, '1.4 kg', 1.9, .8, 0, .3, .06, { fg: '#ffe9a8', fs: .5 });
+    const rdPct = sign(panel, '2% of body weight', 2.0, .55, 0, -.42, .06, { fg: '#9fe8ff', fs: .3, w: 1024 });
     rdPct.visible = false;
     const beam = B(panel, 2.2, .07, .07, glow('#8a93a8'), 0, 1.05, 0);
     B(panel, .07, .9, .07, mat('#8a93a8'), 0, .6, 0);
@@ -140,7 +142,8 @@ export async function buildSet(THREE, scene, opts = {}, kit) {
     const [c1a, c1b] = W('C01'), [c2a] = W('C02');
     anims.push(t => {
       brain.rotation.y = (t - c1a) * .22;
-      const k = seg(t, c1a + .5, c1b - .1);
+      // tick compressed so the counter reads 2% by t=0.76, when the word "2" lands (clean.json: "2" 0.76-0.96)
+      const k = seg(t, c1a + .12, c1a + .7);
       pct[0].material.opacity = 1 - smooth(seg(k, 0, .45)); pct[1].material.opacity = smooth(seg(k, .1, .5)) * (1 - smooth(seg(k, .55, .95))); pct[2].material.opacity = smooth(seg(k, .6, 1));
       sparks.rotation.y = t * .03;
       const flip = t >= c2a + .75; rdKg.visible = !flip; rdPct.visible = flip;
@@ -371,7 +374,8 @@ export async function buildSet(THREE, scene, opts = {}, kit) {
     lampPost(p, -8, 9, 4.2); lampPost(p, 8, 9, 4.2); lampPost(p, -20, -2, 4.2); lampPost(p, 20, -2, 4.2);
     // the sky ribbon: the full name, which the crane reveals as H.M.
     const ribbon = new THREE.Group(); ribbon.position.set(0, 15, -14); p.add(ribbon); points.ribbon = ribbon;
-    const rb = sign(ribbon, 'Henry Molaison  →  H.M.', 26, 3.4, 0, 0, 0, { fg: '#ffe9a8', fs: .55, double: true });
+    // wide canvas so the full name fits in-texture (~930px on 1024; was ~1700px clipped on 512) + narrower plane (fault 6b)
+    const rb = sign(ribbon, 'Henry Molaison  →  H.M.', 18, 3.4, 0, 0, 0, { fg: '#ffe9a8', fs: .3, w: 1024, double: true });
     ribbon.scale.x = .06;
     for (let i = 0; i < 130; i++) { const a = R() * Math.PI * 2, r = 60 + R() * 90, y = 12 + R() * 55; SP(p, .16, glow('#cfe0ff'), Math.cos(a) * r, y, Math.sin(a) * r); }
     const [r11a, r11b] = W('C11');
@@ -535,7 +539,8 @@ export async function buildSet(THREE, scene, opts = {}, kit) {
     // the projection: brain diagram + the label that pulses
     B(p, 6.2, 4.1, .14, mat('#e8e4da'), 0, 3.1, 4.6);
     PL(p, 4.6, 3.1, new THREE.MeshBasicMaterial({ map: brainTex }), -.5, 3.2, 4.52);
-    const terra = sign(p, 'TERRA INCOGNITA', 3.9, .8, .6, 1.35, 4.5, { fg: '#c22e2e', fs: .62 });
+    // fs .18: "TERRA INCOGNITA" ~450px on the 512 canvas (was ~1310px, clipped in-texture)
+    const terra = sign(p, 'TERRA INCOGNITA', 3.9, .8, .6, 1.35, 4.5, { fg: '#c22e2e', fs: .18 });
     // tiered gallery: four steps of seats facing the screen (+Z)
     for (let tier = 0; tier < 4; tier++) { const ty = .85 * (tier + 1), tz = -1.5 - tier * 2.3;
       B(p, 17, ty, 2.2, mat('#3e3a52'), 0, ty / 2, tz);
@@ -636,9 +641,9 @@ export async function buildSet(THREE, scene, opts = {}, kit) {
     const atmo = SP(earth, 27.2, glow('#4a90d9', { transparent: true, opacity: .18 }), 0, 0, 0, { ws: 24, hs: 16 });
     const R = rng(181);
     for (let i = 0; i < 260; i++) { const a = R() * Math.PI * 2, r = 90 + R() * 130, y = (R() - .3) * 90; SP(p, .22, glow('#dfeaff'), Math.cos(a) * r, y, Math.sin(a) * r - 30); }
-    // the age counter, hanging in the dark between bedside and Earth
-    sign(p, '80', 7, 3.5, 7.5, 7, -18, { fg: '#ffe9a8', fs: .9 });
-    sign(p, 'YEARS', 5, 1.2, 7.5, 4.9, -18, { fg: '#9fc6de', fs: .7 });
+    // the age counter, pulled onto the crane's flight path so it stays in frame through the ascent (fault 5b: was cut top-right at t=37.94)
+    sign(p, '80', 5.5, 3.5, 2.5, 4.5, -12, { fg: '#ffe9a8', fs: .9 });
+    sign(p, 'YEARS', 4, 1.2, 2.5, 2.9, -12, { fg: '#9fc6de', fs: .5 });
     anims.push(t => { earth.rotation.y = t * .008; atmo.material.opacity = .15 + .05 * Math.sin(t * .8); });
   }
 

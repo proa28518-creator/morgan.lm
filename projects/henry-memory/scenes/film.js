@@ -43,15 +43,15 @@ export default {
   ] },
   cast: {
     henry:      { spec: 'cast/henry.json',     at: [1200, 0.9],      ry: 150 },
-    scoville:   { spec: 'cast/scoville.json',  at: [1200.6, -2.3],   ry: 12 },
+    scoville:   { spec: 'cast/scoville.json',  at: [1203.6, -2.3],   ry: 12 },
     nurse:      { spec: 'nurse',               at: [2796.2, -1.35],  ry: 85 },
     researcher: { spec: 'cast/researcher.json', at: [3997.8, 1.6],   ry: -30 },
     henry_mid:  { spec: 'cast/henry_mid.json', at: [4399.85, 1.75],  ry: -12 },
     henry_old:  { spec: 'cast/henry_old.json', at: [7198.95, 0.35],  ry: 35 },
-    doc1: { spec: 'boss',     at: [6394.3, -3.5], ry: 5,  y: 1.7 },
-    doc2: { spec: 'mara',     at: [6398.1, -3.5], ry: -5, y: 1.7 },
-    doc3: { spec: 'inspector', at: [6401.9, -3.5], ry: 0,  y: 1.7 },
-    doc4: { spec: 'dotty',    at: [6405.7, -3.5], ry: 8,  y: 1.7 },
+    doc1: { spec: 'boss',     at: [6397.5, -3.5], ry: 5,  y: 1.7 },
+    doc2: { spec: 'mara',     at: [6399.0, -3.5], ry: -5, y: 1.7 },
+    doc3: { spec: 'inspector', at: [6400.5, -3.5], ry: 0,  y: 1.7 },
+    doc4: { spec: 'dotty',    at: [6402.0, -3.5], ry: 8,  y: 1.7 },
   },
   acts: {
     henry: {
@@ -141,30 +141,36 @@ export default {
   shots: [
     // C01 dolly_push_in — the glowing brain in the void, the 2% counter ticking on the word "2"
     SHOT(0, 1.64, [ K(0, [0, 2.15, 4.2], { object: 'brain' }, 28), K(1.64, [0, 2.0, 0.9], { object: 'brain' }, 28) ]),
-    // C02 macro_insert — the scale readout beside the brain: 1.4 kg flips to 2%
-    SHOT(1.64, 3.14, [ K(1.64, [1.2, 2.0, 2.6], { object: 'readout' }, 30), K(3.14, [2.5, 1.95, 0.6], { object: 'readout' }, 30) ]),
+    // C02 macro_insert — the scale readout beside the brain: 1.4 kg flips to 2% (pulled back: the whole readout text fits the frame now)
+    SHOT(1.64, 3.14, [ K(1.64, [1.8, 2.05, 5.0], { object: 'readout' }, 30), K(3.14, [2.9, 2.0, 4.0], { object: 'readout' }, 30) ]),
     // C03 wide_establish — the memory palace hall, the golden beam sweeping the orb shelves
     SHOT(3.14, 5.14, [ K(3.14, [393, 2.6, 9], [400, 3.2, -10], 34), K(5.14, [407, 2.8, 9], [400, 3.2, -10], 34) ]),
     // C04 crane_down — from the palace ceiling down into the hippocampal cross-section
     SHOT(5.14, 6.62, [ K(5.14, [800, 8.6, -1], [800, 2.4, -7], 30), K(6.62, [800, 1.6, -0.5], [800, 2.2, -5.5], 30) ]),
     // C05 ots — over Henry's shoulder: the hologram chart, his 20% bar against the normal 100%
-    SHOT(6.62, 8.34, [ K(6.62, [1200.9, 1.78, 3.6], { object: 'chart', offset: [0, 1.6, 0] }), K(8.34, [1200.75, 1.72, 3.0], { object: 'chart', offset: [0, 1.6, 0] }) ]),
+    // (pulled back + widened: Henry's shoulder reads bottom-left. Scoville is OUT of this frame by design —
+    //  his cast default moved to [1203.6, -2.3]: in a 9:16 frame at fov 28 no position behind the 3.2 m chart
+    //  is both clear of the chart plane and inside the frame, so a second head here can only ever be the
+    //  blank white ball the critic saw. The OTS is Henry + chart only; his point clip plays off-frame.)
+    SHOT(6.62, 8.34, [ K(6.62, [1200.6, 1.85, 4.3], { object: 'chart', offset: [0, 1.6, 0] }, 28), K(8.34, [1200.5, 1.8, 3.7], { object: 'chart', offset: [0, 1.6, 0] }, 28) ]),
     // C06 low_tilt_up — pavement to roofline of Hartford Hospital; Henry walks into the revolving doors
     SHOT(8.34, 9.82, [ K(8.34, [1600.8, 0.35, 7.5], [1600.8, 1.6, -6], 30), K(9.82, [1600.8, 0.5, 5.2], [1600, 13, -7.5], 30) ]),
     // C07 macro_insert — the admission form, then the typewriter that is typing his name
     SHOT(9.82, 11.32, [ K(9.82, [2000.6, 1.75, 1.7], { object: 'form' }, 32), K(11.32, [2001.3, 1.5, 0.9], { object: 'typewriter' }, 32) ]),
     // C08 ecu_face — Henry, 27, afraid; the surgical light behind him
     SHOT(11.32, 13.24, [ K(11.32, [2400.35, 1.66, 2.3], { who: 'henry', offset: [0, 1.62, 0] }, 24), K(13.24, [2400.25, 1.64, 1.75], { who: 'henry', offset: [0, 1.62, 0] }, 24) ]),
-    // C09 ground_track — the camera rides at wheel height beside the gurney down the endless corridor
-    SHOT(13.24, 15.3, [ K(13.24, [2793.6, 0.45, 2.7], { who: 'henry', offset: [0, 1.3, 0] }, 28), K(15.3, [2799.8, 0.5, 2.7], { who: 'henry', offset: [0, 1.3, 0] }, 28) ]),
+    // C09 ground_track — the camera rides ahead-right of the gurney (Henry faces +X, so a front 3/4 shows his face,
+    // the gurney and the corridor; the old side-on pass showed only his blue torso, face turned 90 deg away)
+    SHOT(13.24, 15.3, [ K(13.24, [2798.8, 1.05, 3.9], { who: 'henry', offset: [0, 1.45, 0] }, 32), K(15.3, [2800.2, 1.1, 3.6], { who: 'henry', offset: [0, 1.45, 0] }, 32) ]),
     // C10 dolly_push_in — across the operating room to the leucotome in Scoville's hand
     SHOT(15.3, 16.74, [ K(15.3, [3203.4, 1.7, 3.4], [3200.3, 1.3, -0.6]), K(16.74, [3201.9, 1.45, 0.75], { prop: 'leucotome', offset: [0, 0, 0.1] }, 30) ]),
     // C11 crane_up — the hospital from above at night; the sky ribbon writes Henry Molaison -> H.M.
-    SHOT(16.74, 18.38, [ K(16.74, [3600, 3.2, 10], [3600, 1, -6], 36), K(18.38, [3600, 42, 26], [3600, 10, -13], 36) ]),
+    SHOT(16.74, 18.38, [ K(16.74, [3600, 3.2, 10], [3600, 1, -6], 36), K(18.38, [3600, 46, 32], [3600, 10, -13], 40) ]),
     // C12 wide_establish — the MIT lab: endless H.M. cabinets, the crumbling model, the lighting diagram
     SHOT(18.38, 20.94, [ K(18.38, [3994.5, 2.3, 7.5], [4001, 1.8, -3], 32), K(20.94, [3996.5, 2.1, 6.5], [4001, 1.8, -3], 32) ]),
     // C13 macro_insert — the wooden chair; the researcher's hand sets the toy car on its seat, push to the HM-1 plate
-    SHOT(20.94, 22.06, [ K(20.94, [4400.9, 0.85, 1.15], { object: 'chair', offset: [0, 0.62, 0] }, 30), K(22.06, [4400.35, 0.68, 0.35], { object: 'chair', offset: [0, 0.66, 0] }, 30) ]),
+    // (pulled back + 3/4 from the side: at 1.3 m the 0.6 m car overflowed the frame and only its flat front face read)
+    SHOT(20.94, 22.06, [ K(20.94, [4401.4, 1.0, 2.2], { object: 'chair', offset: [0, 0.62, 0] }, 30), K(22.06, [4401.1, 0.85, 1.35], { object: 'chair', offset: [0, 0.66, 0] }, 30) ]),
     // C14 ecu_face — older Henry stares at the car and knows nothing; the orb above his head dies on "قديد"
     SHOT(22.06, 23.42, [ K(22.06, [4399.7, 1.62, 3.3], { who: 'henry_mid', offset: [0, 1.6, 0] }, 24), K(23.42, [4399.75, 1.6, 2.9], { who: 'henry_mid', offset: [0, 1.6, 0] }, 24) ]),
     // C15 ground_track — the garden walk; the researcher ducks behind the tree and is a stranger again
@@ -176,7 +182,11 @@ export default {
     // C18 orbit_reveal — around the neuron cluster as its synapses light and it grows into the memory library
     { t0: 28.66, t1: 30.28, camera: { move: 'orbit', object: 'cluster', az0: -20, az1: 250, el: 18, dist: 8.5, height: 2.6, fov: 30 } },
     // C19 wide_establish — the anatomy theater from the side: doctors' faces, the TERRA INCOGNITA projection at frame edge
-    SHOT(30.28, 31.62, [ K(30.28, [6408.5, 4.6, 7.5], [6400, 3.2, -1.5], 34), K(31.62, [6407.6, 4.3, 7.2], [6400, 3.2, -1.5], 34) ]),
+    // (camera kept CLOSE as authored: the nearest doctor's head stays big enough for the engine's end-frame check.
+    //  The four doctors fit because they were clustered to 1.5 m spacing AND the aim shifted right onto their
+    //  centre (target x 6400 -> 6401.5): a far camera shrank every head below the 150 px end-frame bar and the
+    //  engine cut the film back to C15, so the pull-back is NOT the way to fit them.)
+    SHOT(30.28, 31.62, [ K(30.28, [6408.5, 4.6, 7.5], [6401.5, 3.2, -2.0], 34), K(31.62, [6407.6, 4.3, 7.2], [6401.0, 3.2, -2.0], 34) ]),
     // C20 macro_insert — the paper: "55 YEARS OF H.M.", the digits firing neuron by neuron
     SHOT(31.62, 33.66, [ K(31.62, [6801.8, 2.2, 2.6], { object: 'paper', offset: [0, 1.2, 0] }, 30), K(33.66, [6800.6, 2.0, 0.9], { object: 'paper', offset: [0, 1.55, 0] }, 30) ]),
     // C21 ots — over elderly Henry's shoulder: the photo album, the researcher pointing at his own past
@@ -189,5 +199,6 @@ export default {
     SHOT(38.66, 39.9, [ K(38.66, [8399.75, 1.68, 1.35], { who: 'henry_old', offset: [0, 1.66, 0] }, 24), K(39.9, [8399.9, 1.62, 2.3], { who: 'henry_old', offset: [0, 1.45, 0] }, 24) ]),
   ],
   captions: 'words',
-  endHold: 2.4,
+  // endHold 6.3: dur lands in [46.06, 47.66], so the review sheet samples exactly 24 tiles (6x4 grid, zero black padding cells)
+  endHold: 6.3,
 };
