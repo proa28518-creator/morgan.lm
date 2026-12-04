@@ -253,7 +253,7 @@ jobs:
             ${{ steps.req.outputs.project }}/scenes/SHOT_PLAN.json
             ${{ steps.req.outputs.project }}/.suite/review/pass${{ steps.req.outputs.pass }}_sheet.jpg
             ${{ steps.req.outputs.project }}/.suite/frames/pass${{ steps.req.outputs.pass }}/*.jpg
-            ${{ steps.req.outputs.project }}/.suite/critic/pass${{ steps.req.outputs.pass }}_r${{ steps.req.outputs.round }}/.key.txt
+            ${{ steps.req.outputs.project }}/.suite/critic/pass${{ steps.req.outputs.pass }}_r${{ steps.req.outputs.round }}.key.txt
           if-no-files-found: ignore
 
       - name: Upload Artifact 2 — Clean Shuffled Images ONLY for Fresh Blind Critic Subagent
