@@ -62,6 +62,12 @@ function invokeAgent(engine, promptText, capture = false) {
 }
 
 const PASS_META = {
+  0: {
+    name: 'CLAUSE DIRECTOR (SHOT PLAN)',
+    stepFile: 'skill/cartoon-shorts/steps/build.md',
+    job: 'Slice spoken audio into 1.6-3.2s clauses and map EVERY spoken sentence to a literal 3D visual, hero prop, location, character walk/acting, and cinematic vertical camera move',
+    doNotFault: '3D rendering or lighting (Pass 0 authors the binding scenes/SHOT_PLAN.json contract only)'
+  },
   1: {
     name: 'Build',
     stepFile: 'skill/cartoon-shorts/steps/build.md',
@@ -100,24 +106,47 @@ function buildPassPrompt(passNum, projRel, lang, retryFeedback = '') {
     : '';
 
   const prompts = {
+    0: `You are the General.x Cinematic Director executing PASS 0 (CLAUSE-TO-SCENE SHOT PLAN) ONLY for "${projRel}" (lang: ${lang}).
+Read "skill/cartoon-shorts/references/ricksclips_shot_grammar.md" (254-shot empirical director bible!), "${projRel}/scenes/CLAUSES.json", and "${projRel}/scenes/SHOT_PLAN.template.json".
+MANDATORY CLAUSE-TO-SCENE CINEMA LAW (ENFORCED BY MACHINE GATE):
+- Author "${projRel}/scenes/SHOT_PLAN.json" covering 100% of clauses in CLAUSES.json — EVERY spoken sentence gets its OWN literal matching 3D scene!
+- Translate the EXACT spoken nouns/verbs/numbers into literal hero props, physical character walk/actions ("walk_or_action"), and >= 2-4 distinct places.
+- Choreograph REAL 3D VERTICAL & SPATIAL CINEMA like RicksClips ("The Town Built Around a Button"):
+  * Include >= 2 vertical camera moves ("crane_up" rising to bird's-eye aerial, "crane_down" diving from sky to prop/face, "low_tilt_up" tilting up tall architecture/statues).
+  * Include >= 2 "macro_insert" close-ups on exact spoken objects/numbers/clues.
+  * Mix >= 4 distinct camera_move types and NEVER repeat the same camera_move on consecutive clauses!
+- Run: node host/cli.mjs film-check "${projRel}" plan   (MUST PASS: OK!)
+DO NOT write scenes/film.js or run Passes 1-5.${fb}`,
+
     1: `You are the General.x Lead Builder executing PASS 1 (BUILD) ONLY for "${projRel}" (lang: ${lang}).
-Read "skill/cartoon-shorts/SKILL.md", "skill/cartoon-shorts/steps/build.md", and "skill/cartoon-shorts/references/characters.md".
+Read "skill/cartoon-shorts/SKILL.md", "skill/cartoon-shorts/steps/build.md", "skill/cartoon-shorts/references/characters.md", and "${projRel}/scenes/SHOT_PLAN.json" (BINDING CONTRACT!).
 Requirements:
-- Read "${projRel}/audio/clean.json" word by word.
-- Write "${projRel}/scenes/BIBLE.md" with at least 3-4 distinct physical locations (never 1 flat room).
-- Write "${projRel}/scenes/film.js": frame 0 opens on an expressive character face, never show a speaker's back (>60 deg yaw), never clip characters into furniture (use sit_on) or each other, never leave empty frames without characters, animate facial expressions & gestures on every spoken line.
+- Follow "${projRel}/scenes/SHOT_PLAN.json" clause by clause! Build EVERY "place" and EVERY "hero_prop_or_subject" inside scenes/set.js and scenes/film.js so EVERY spoken sentence has its exact matching 3D visual & prop on screen.
+- MANDATORY REAL MOVEMENT: Use \`walk: [{ t0, path: [[x, z], ...], speed, face, gait }]\` for character movement across scenes — NEVER rely only on static \`place\` teleports!
+- Include \`captions: 'words'\` in scenes/film.js so Arabic/English captions burn cleanly.
+- STRICT FRAMING & OCCLUSION RULES: frame 0 opens on an expressive character face; ZERO back-of-head shots (>60 deg yaw); ZERO characters or signs cut off by frame edges; ZERO foreground props (like IV poles/pillars) blocking a character's face; never clip characters into furniture (use sit_on).
 - Run: node host/cli.mjs check "${projRel}" --scale 0.5 --lang ${lang}
+- Run: node host/cli.mjs film-check "${projRel}" quality --lang ${lang}   (MUST PASS: OK!)
 - Write handover notes to "${projRel}/lessons/build.md".
 DO NOT run Pass 2-5 or export.${fb}`,
 
-    2: `You are the General.x Lead Builder executing PASS 2 (CAMERA ANGLES) ONLY for "${projRel}" (lang: ${lang}).
-Read "skill/cartoon-shorts/steps/camera.md", "skill/cartoon-shorts/references/camera.md", and "${projRel}/lessons/build.md".
-Requirements:
-- Upgrade shots in "${projRel}/scenes/film.js" to 18-25 varied cinematic framings (close-ups on emotional beats, medium dialogue shots, wide reveals, smooth push-ins on holds, crisp cuts on story shifts).
-- Fix any edge-cut characters or turned-away heads.
+    2: `You are the General.x Lead Builder executing PASS 2 (CAMERA ANGLES — ONE PICTURE PER SPOKEN CLAUSE) ONLY for "${projRel}" (lang: ${lang}).
+Read "skill/cartoon-shorts/references/ricksclips_shot_grammar.md", "skill/cartoon-shorts/steps/camera.md", "skill/cartoon-shorts/references/camera.md", "${projRel}/scenes/SHOT_PLAN.json" (BINDING!), "${projRel}/audio/clean.json", and "${projRel}/lessons/build.md".
+CINEMATIC 3D VERTICAL CAMERA CHOREOGRAPHY (OVERRIDE FLAT EYE-LEVEL):
+- Execute EVERY clause's "camera_move" in SHOT_PLAN.json using native path(keys), orbit(), push(), pushIn(), and follow(): real crane-ups (rising y: 2 -> 14), crane-downs (diving y: 12 -> 1.8), low-angle tilt-ups (y: 0.7 looking up), and macro prop inserts (dist 2.2-3.5)!
+- ZERO edge-cut characters or signs (keep all faces & readable signs cleanly inside 12%-88% X), ZERO back-of-head shots, ZERO foreground props blocking faces!
+- Run: node host/cli.mjs film-check "${projRel}" plan --with-film   (MUST PASS: OK!)
+- Run: node host/cli.mjs film-check "${projRel}" quality --lang ${lang}   (MUST PASS: OK!)
+MANDATORY RICKSCLIPS CAMERA LAW (ENFORCED BY MACHINE GATE):
+- Map EVERY spoken clause (every 1.8 to 3.2 seconds of audio/clean.json) to its OWN literal matching shot!
+- Total shots MUST be >= 0.35 shots/second (e.g. >= 18 shots for 50s, >= 22 shots for 60s).
+- NO single shot may last longer than 4.0 seconds! Split any long beat into a reaction Close-Up, Prop Insert/Cutaway, Over-the-Shoulder, or Wide/Low-Angle switch.
+- NEVER repeat the same camera framing/distance on consecutive shots: alternate constantly across ECU (face/prop), MCU (dialogue), TWO-SHOT, WIDE (new location), INSERT/CUTAWAY (literal object/number spoken), and LOW/HIGH angle.
+- Fix any edge-cut characters or turned-away heads (>60 deg yaw).
 - Run: node host/cli.mjs check "${projRel}" --scale 0.5 --lang ${lang}
+- Run: node host/cli.mjs film-check "${projRel}" pacing   (MUST PASS: OK!)
 - Run: node host/cli.mjs film-check "${projRel}" same --reset
-- Write handover notes to "${projRel}/lessons/camera.md".
+- Write the full clause-to-shot table and handover notes to "${projRel}/lessons/camera.md".
 DO NOT run Pass 3-5 or export.${fb}`,
 
     3: `You are the General.x Lead Builder executing PASS 3 (ENVIRONMENT OVERHAUL — BLENDER) ONLY for "${projRel}" (lang: ${lang}).
@@ -169,6 +198,12 @@ ${mixNote}
 THE PASS: ${meta.name} — its job: ${meta.job}.
 DO NOT FAULT (outside this pass's job): ${meta.doNotFault}.
 THE LAST REPORT: ${lastReport || 'none'}.
+MANDATORY BLOCKING FAULT CHECKS (FAIL WITH VERDICT: NO IF ANY OCCURS):
+1. WORD_VISUAL_MISMATCH: Read the Arabic/English caption at the bottom of each frame — if the visual does NOT literally match what the spoken sentence describes, FAIL!
+2. MISSING_CAPTIONS: If spoken frames have no visible caption text in the caption band, FAIL!
+3. EDGE_CUT_SUBJECT_OR_SIGN: If any character's face/body or readable wall sign (e.g. EXIT / OPERATING THEATRE) is sliced off by the left/right frame edge, FAIL!
+4. BACK_OF_HEAD: If a main character is shown from the back of their head (>60 deg yaw) with no face visible, FAIL!
+5. FOREGROUND_OCCLUSION: If a foreground prop/pole/object passes in front of a character's face or eyes, FAIL!
 
 3. Write your verdict to "${reportFileRel}" AND print the exact same text in your final reply using ONLY this fixed form:
 
@@ -193,10 +228,33 @@ function parseCriticVerdict(reportText) {
 }
 
 function runMachineGate(passNum, projRel, lang) {
-  if (passNum === 1) return runCmdCapture('node', ['host/cli.mjs', 'check', projRel, '--scale', '0.5', '--lang', lang]);
+  if (passNum === 0) {
+    const r0 = runCmdCapture('node', ['host/cli.mjs', 'slice', projRel]);
+    if (!r0.ok) return r0;
+    return runCmdCapture('node', ['host/cli.mjs', 'film-check', projRel, 'plan']);
+  }
+  if (passNum === 1) {
+    const r1 = runCmdCapture('node', ['host/cli.mjs', 'check', projRel, '--scale', '0.5', '--lang', lang]);
+    if (!r1.ok) return r1;
+    const rq = runCmdCapture('node', ['host/cli.mjs', 'film-check', projRel, 'quality', '--lang', lang]);
+    if (!rq.ok) return rq;
+    if (fs.existsSync(path.join(REPO_ROOT, projRel, 'scenes/SHOT_PLAN.json'))) {
+      return runCmdCapture('node', ['host/cli.mjs', 'film-check', projRel, 'plan']);
+    }
+    return r1;
+  }
   if (passNum === 2) {
-    const r = runCmdCapture('node', ['host/cli.mjs', 'check', projRel, '--scale', '0.5', '--lang', lang]);
-    return r.ok ? runCmdCapture('node', ['host/cli.mjs', 'film-check', projRel, 'same', '--reset']) : r;
+    const r1 = runCmdCapture('node', ['host/cli.mjs', 'check', projRel, '--scale', '0.5', '--lang', lang]);
+    if (!r1.ok) return r1;
+    const r2 = runCmdCapture('node', ['host/cli.mjs', 'film-check', projRel, 'pacing']);
+    if (!r2.ok) return r2;
+    const rq = runCmdCapture('node', ['host/cli.mjs', 'film-check', projRel, 'quality', '--lang', lang]);
+    if (!rq.ok) return rq;
+    if (fs.existsSync(path.join(REPO_ROOT, projRel, 'scenes/SHOT_PLAN.json'))) {
+      const rp = runCmdCapture('node', ['host/cli.mjs', 'film-check', projRel, 'plan', '--with-film']);
+      if (!rp.ok) return rp;
+    }
+    return runCmdCapture('node', ['host/cli.mjs', 'film-check', projRel, 'same', '--reset']);
   }
   if (passNum === 3) {
     const r = runCmdCapture('node', ['host/cli.mjs', 'check', projRel, '--scale', '0.5', '--lang', lang]);
@@ -214,6 +272,7 @@ function runMachineGate(passNum, projRel, lang) {
 }
 
 function renderPassSnapshots(passNum, projRel, lang) {
+  if (passNum === 0) return [];
   const revDir = path.join(REPO_ROOT, projRel, '.suite/review');
   fs.mkdirSync(revDir, { recursive: true });
   runCmdLive('node', ['host/cli.mjs', 'sheet', projRel, '--every', '2', '--lang', lang]);
@@ -273,15 +332,20 @@ async function main() {
   }
   const engines = String(opt.engine || 'kilo,opencode,codex').split(',').map((s) => s.trim()).filter(Boolean);
   const criticEngine = opt['critic-engine'] || engines[0];
-  const startPass = Math.max(1, Math.min(5, Number(opt['start-pass'] || 1)));
+  const startPass = Math.max(0, Math.min(5, Number(opt['start-pass'] ?? 0)));
   const endPass = Math.max(startPass, Math.min(5, Number(opt['end-pass'] || 5)));
   const lang = opt.lang || 'ar';
   const maxRetries = Math.max(1, Number(opt['max-retries'] || 3));
   const skipCritic = Boolean(opt['skip-critic']);
 
-  console.log(`=== General.x Autonomous Producer v7 | project=${projRel} | builders=${engines.join(' -> ')} | critic=${skipCritic ? 'OFF' : criticEngine} | passes=${startPass}..${endPass} | lang=${lang} ===`);
+  console.log(`=== General.x Autonomous Producer v11 (Empirical 254-Shot RicksClips DNA) | project=${projRel} | builders=${engines.join(' -> ')} | critic=${skipCritic ? 'OFF' : criticEngine} | passes=${startPass}..${endPass} | lang=${lang} ===`);
 
   for (let p = startPass; p <= endPass; p++) {
+    if (p === 0) {
+      console.log('\n[PASS 0] Auto-slicing audio/clean.json -> scenes/CLAUSES.json...');
+      const sl = runCmdCapture('node', ['host/cli.mjs', 'slice', projRel]);
+      if (!sl.ok) { console.error('[PASS 0 SLICE FAILED]', sl.out || sl.output); process.exit(1); }
+    }
     let passed = false;
     let feedback = '';
     let lastCriticReport = 'none';
