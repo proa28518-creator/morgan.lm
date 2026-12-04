@@ -62,7 +62,7 @@ function invokeAgent(engine, promptText, isCritic = false, modelOverride = '') {
   const runner = (c, a) => runCmdLive(c, a, REPO_ROOT, timeoutMs);
   const m = String(modelOverride || '').trim();
   if (engine === 'claude-code') return runner('claude', [...(m ? ['--model', m] : []), '-p', promptText, '--dangerously-skip-permissions']);
-  if (engine === 'gemini-cli') return runner('gemini', [...(m ? ['-m', m] : []), '-p', promptText, '--yolo']);
+  if (engine === 'gemini-cli') return runner('gemini', [...(m ? ['-m', m] : []), '-p', promptText, '--yolo', '--skip-trust']); // v12.2: headless runners need --skip-trust (run #14 failed: 'Gemini CLI is not running in a trusted directory')
   if (engine === 'codex') return runner('codex', ['exec', '--full-auto', ...(m ? ['-m', m] : []), promptText]);
   if (engine === 'qwen-code') return runner('qwen', [...(m ? ['-m', m] : []), '-p', promptText, '--yolo']);
   if (engine === 'kilo') return runner('kilo', ['run', '--auto', ...(m ? ['--model', m] : []), promptText]);
