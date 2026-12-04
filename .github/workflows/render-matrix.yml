@@ -82,7 +82,7 @@ jobs:
           if [ "$TO" -gt "$TOTAL" ]; then TO=$TOTAL; fi
           PAD=$(printf "%02d" ${{ matrix.chunk }})
           CAP_FLAG=""
-          if [ "${{ inputs.captions }}" != "true" ]; then CAP_FLAG="--no-captions"; fi
+          if [ "${{ inputs.captions }}" = "false" ]; then CAP_FLAG="--no-captions"; fi
           if [ "$FROM" -lt "$TO" ]; then
             node host/cli.mjs export "${{ inputs.project }}" \
               --out "chunk_${PAD}.mp4" \
