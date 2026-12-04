@@ -88,7 +88,7 @@ def load(cfg):
         torch.set_num_threads(int(cfg.get('threads') or max(1, (os.cpu_count() or 4) // 2)))
     except Exception:
         pass
-    name = cfg.get('model') or 'base'
+    name = os.environ.get('GX_WHISPER_MODEL') or cfg.get('model') or 'large-v3-turbo'
     models = os.path.join(HOME, 'models'); os.makedirs(models, exist_ok=True)
     return name, stable_whisper.load_model(name, device='cpu', download_root=models)
 
@@ -96,10 +96,11 @@ def load(cfg):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('inputs', nargs='*'); ap.add_argument('--out'); ap.add_argument('--no-align', action='store_true')
-    ap.add_argument('--lang'); ap.add_argument('--setup', action='store_true')
+    ap.add_argument('--lang'); ap.add_argument('--script'); ap.add_argument('--model'); ap.add_argument('--setup', action='store_true')
     a = ap.parse_args()
     cfg = config()
     t0 = time.time()
+    if a.model: cfg['model'] = a.model
     name, model = load(cfg)
     print(f'Whisper {name} (stable-ts) loaded on the CPU in {time.time() - t0:.1f}s', flush=True)
     if a.setup:
@@ -112,9 +113,25 @@ def main():
             sys.exit(f'Not found: {src}')
         t1 = time.time()
         kw = {'language': language} if language else {}
-        result = model.transcribe(src, verbose=None, **kw)
+        script_path = a.script
+        if not script_path:
+            auto_sc = os.path.join(os.path.dirname(os.path.abspath(src)), 'script.txt')
+            if os.path.exists(auto_sc):
+                script_path = auto_sc
+        if script_path and os.path.exists(script_path):
+            script_text = open(script_path, encoding='utf-8').read().strip()
+            print(f'[FORCED ALIGN] Aligning exact script ({len(script_text)} chars) from {script_path}...', flush=True)
+            result = model.align(src, script_text, language=language or 'ar')
+        else:
+            result = model.transcribe(src, verbose=None, **kw)
         j = to_contract(result, src, f'Whisper {name} (stable-ts)')
-        write(a.out or os.path.dirname(os.path.abspath(src)), src, j)
+        out_arg = a.out or os.path.dirname(os.path.abspath(src))
+        if out_arg.lower().endswith('.json'):
+            os.makedirs(os.path.dirname(os.path.abspath(out_arg)), exist_ok=True)
+            with open(out_arg, 'w', encoding='utf-8') as f:
+                json.dump(j, f, ensure_ascii=False, indent=1)
+        else:
+            write(out_arg, src, j)
         print(f'[{i + 1}/{len(a.inputs)}] {os.path.basename(src)}: {len(j["words"])} words in {time.time() - t1:.1f}s', flush=True)
 
 
