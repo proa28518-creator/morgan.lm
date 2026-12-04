@@ -73,7 +73,7 @@ export default {
     },
     scoville: {
       place: [ { t: 'line:9.start', at: [2798.7, 1.35], ry: 95 },
-               { t: 'line:10.start', at: [3201.35, -0.35], ry: -115 } ],
+               { t: 'line:10.start', at: [3201.35, -0.35], ry: -85 } ],
       clips: [ { clip: 'point', t0: 7.5, params: { side: 'R', dir: [-0.5, 0.35, 0.2] }, hold: .5, out: 6 },
                { clip: 'lean_over', t0: 16.2, params: {}, hold: .4, out: 6 } ],
       face: [ { t: 'line:5.start', eyes: 'open', brow: 'on', mouth: 'flat' },
@@ -150,11 +150,12 @@ export default {
     //  end framing the hot spot sat at NDC y -2.5, out of frame, and the tile read near-black)
     SHOT(5.14, 6.62, [ K(5.14, [800, 8.6, -1], [799.5, 2.3, -4], 30), K(6.62, [799.5, 2.6, 1.8], [798.8, 2.2, -2.6], 30) ]),
     // C05 ots — over Henry's shoulder: the hologram chart, his 20% bar against the normal 100%
-    // (r4: pulled WAY back + widened to fov 34. The kit head is a 1.0 m ball on a 2.57 m centre: at the
-    //  old 3-4 m distance it covered 47-87% of the frame and ate the chart. At ~7-8 m it is a true OTS
-    //  shoulder in the lower-left (rY ~0.21-0.27, ~6-10% cover) and both chart bars read mid-frame.
-    //  Scoville stays OUT of this frame by design — his cast default is [1203.6, -2.3], behind the chart.)
-    SHOT(6.62, 8.34, [ K(6.62, [1200.7, 2.7, 8.6], { object: 'chart', offset: [0, 1.95, 0] }, 34), K(8.34, [1200.5, 2.62, 7.4], { object: 'chart', offset: [0, 1.95, 0] }, 34) ]),
+    // (r5: r4's 7-8 m pull-back still left the head 45% of frame height / 81% NDC wide, dead centre,
+    //  and the % signs + HENRY/NORMAL labels clipped top/bottom (probe: NDC y +1.02/-1.01). Now at
+    //  ~12 m, fov 40, camera shifted right (x 1201.7) and aimed high (chart y 3.6) so the head sits
+    //  lower-left and small, and the full chart (signs y 5.63 down to labels y 0.28) fits.
+    //  Scoville stays OUT by design.)
+    SHOT(6.62, 8.34, [ K(6.62, [1201.7, 3.1, 13.6], { object: 'chart', offset: [0, 2.65, 0] }, 40), K(8.34, [1201.5, 3.05, 12.6], { object: 'chart', offset: [0, 2.65, 0] }, 40) ]),
     // C06 low_tilt_up — pavement to roofline of Hartford Hospital; Henry walks into the revolving doors
     // (r4: first key raised/aimed at his real head centre 2.54 — it was top-cut at NDC y +0.88 + rY .28)
     SHOT(8.34, 9.82, [ K(8.34, [1600.8, 0.9, 7.8], [1600.8, 2.1, -6], 30), K(9.82, [1600.8, 0.5, 5.2], [1600, 13, -7.5], 30) ]),
@@ -176,10 +177,11 @@ export default {
     //  from -z he stays cleanly out (NDC x <= -2) and the nurse beside the lens stays out too.)
     SHOT(13.24, 15.3, [ K(13.24, [2799.7, 1.75, -4.7], { who: 'henry', offset: [0, 2.15, 0] }, 32), K(15.3, [2801.3, 1.8, -4.3], { who: 'henry', offset: [0, 2.15, 0] }, 32) ]),
     // C10 dolly_push_in — across the operating room to the leucotome in Scoville's hand
-    // (r4: raised + pulled back, aimed between the two head centres (2.56/2.65) instead of y ~1.3:
-    //  at the sampled mid-beat BOTH heads were out of frame at NDC y +1.24/+1.64 — torsos only.
-    //  The push still ends on the leucotome, now with Scoville's head kept in frame above it.)
-    SHOT(15.3, 16.74, [ K(15.3, [3205.4, 2.7, 5.0], [3200.1, 2.1, -0.55], 34), K(16.74, [3204.2, 2.6, 3.7], { prop: 'leucotome', offset: [-0.55, 0.75, 0] }, 34) ]),
+    // (r5: r4 fixed Henry's face but Scoville's foreground head ball still ate ~40% of the frame
+    //  right, cut at the edge. Key 1 pulled back to ~10 m at fov 36 so both heads fit; Scoville
+    //  turned ry -115 -> -85 (three-quarter back: face edge + glasses read, he still faces the
+    //  patient) and key 2 pulled back to ~5 m so the push still ends on the leucotome.)
+    SHOT(15.3, 16.74, [ K(15.3, [3207.4, 3.0, 8.6], [3200.0, 2.2, -0.6], 36), K(16.74, [3205.0, 2.75, 4.8], { prop: 'leucotome', offset: [-0.55, 0.75, 0] }, 36) ]),
     // C11 crane_up — the hospital from above at night; the sky ribbon writes Henry Molaison -> H.M.
     SHOT(16.74, 18.38, [ K(16.74, [3600, 3.2, 10], [3600, 1, -6], 36), K(18.38, [3600, 46, 32], [3600, 10, -13], 40) ]),
     // C12 wide_establish — the MIT lab: endless H.M. cabinets, the crumbling model, the lighting diagram
@@ -188,7 +190,10 @@ export default {
     // (pulled back + 3/4 from the side: at 1.3 m the 0.6 m car overflowed the frame and only its flat front face read)
     SHOT(20.94, 22.06, [ K(20.94, [4401.4, 1.0, 2.2], { object: 'chair', offset: [0, 0.62, 0] }, 30), K(22.06, [4401.1, 0.85, 1.35], { object: 'chair', offset: [0, 0.66, 0] }, 30) ]),
     // C14 ecu_face — older Henry stares at the car and knows nothing; the orb above his head dies on "قديد"
-    SHOT(22.06, 23.42, [ K(22.06, [4399.7, 1.62, 3.3], { who: 'henry_mid', offset: [0, 1.6, 0] }, 24), K(23.42, [4399.75, 1.6, 2.9], { who: 'henry_mid', offset: [0, 1.6, 0] }, 24) ]),
+    // (r5: the old keys aimed at offset y 1.6 from 1.4 m — the real head centre is 2.60, so the probe
+    //  put it at NDC y +3.39 (a chest-only frame, same fault class as the old C08). Pulled back to
+    //  ~5 m at fov 30, aimed at the real head centre 2.45, so face + dying orb fit as a true ECU.)
+    SHOT(22.06, 23.42, [ K(22.06, [4399.6, 2.1, 6.6], { who: 'henry_mid', offset: [0, 2.45, 0] }, 30), K(23.42, [4399.7, 2.05, 5.9], { who: 'henry_mid', offset: [0, 2.45, 0] }, 30) ]),
     // C15 ground_track — the garden walk; the researcher ducks behind the tree and is a stranger again
     // (r4: SIDE-FRONT track now — the camera leads the walkers from z +6.4, y ~2.0, fov 34. The old
     //  track ran behind them at y 0.5 through the flower bed (z 3.2-5.4, globes 0.33-1.1 m from the
@@ -216,13 +221,23 @@ export default {
     // C20 macro_insert — the paper: "55 YEARS OF H.M.", the digits firing neuron by neuron
     SHOT(31.62, 33.66, [ K(31.62, [6801.8, 2.2, 2.6], { object: 'paper', offset: [0, 1.2, 0] }, 30), K(33.66, [6800.6, 2.0, 0.9], { object: 'paper', offset: [0, 1.55, 0] }, 30) ]),
     // C21 ots — over elderly Henry's shoulder: the photo album, the researcher pointing at his own past
-    SHOT(33.66, 35.48, [ K(33.66, [7197.6, 1.55, 2.7], { object: 'album', offset: [0, 0.15, 0] }), K(35.48, [7197.9, 1.5, 2.35], { object: 'album', offset: [0, 0.15, 0] }) ]),
+    // (r5: the old keys aimed at the album (y 0.72) from 2.7 m at fov 26 — the probe put Henry_old's
+    //  head at NDC y +1.38 (out, top) and the album corners out left/right, so the OTS read as a
+    //  plain album close-up. The 9:16 frame is too narrow to fit Henry (1.05 m left of axis) +
+    //  researcher (1.15 m right) any closer than ~9 m, so the camera sits at ~9 m, fov 38, aimed
+    //  between the heads and the album: all three fit, album still ~50% of frame width.)
+    SHOT(33.66, 35.48, [ K(33.66, [7200.0, 2.2, 9.5], [7200.0, 1.05, -0.4], 38), K(35.48, [7200.0, 2.15, 9.0], [7200.0, 1.05, -0.4], 38) ]),
     // C22 dolly_push_in — across the LTP screen's sea of failing synapses to the one golden synapse that holds
     SHOT(35.48, 36.82, [ K(35.48, [7602.8, 2.0, 1.8], [7600, 2.4, -4.5], 28), K(36.82, [7601.3, 2.25, -2.2], { object: 'gold' }, 28) ]),
     // C23 crane_up — from the bedside, up and away: Earth wrapped in the neural web his case lit
     SHOT(36.82, 38.66, [ K(36.82, [8000.9, 1.6, 6.8], [8000, 1.1, 2.0], 34), K(38.66, [8000, 26, 34], { object: 'earth' }, 34) ]),
     // C24 ecu_face — the peaceful final face; the pull-back finds the Memory Log opening in his lap on "اشتغلت"
-    SHOT(38.66, 39.9, [ K(38.66, [8399.75, 1.68, 1.35], { who: 'henry_old', offset: [0, 1.66, 0] }, 24), K(39.9, [8399.9, 1.62, 2.3], { who: 'henry_old', offset: [0, 1.45, 0] }, 24) ]),
+    // (r5: the old keys aimed at offset y 1.66/1.45 but the seated head centre is 2.06 — the probe put
+    //  it at NDC y +1.03 at the end key, centre out of frame, so endFraming found no framed head at
+    //  tEnd and froze the film on the C19 theater for the whole tail (r4 p01/p02 + 6 frozen sheet
+    //  tiles). Aimed at the real head centre (2.0/1.8) and pulled back so face + notebook both fit:
+    //  the last frame is framed, so the tail plays instead of freezing.)
+    SHOT(38.66, 39.9, [ K(38.66, [8399.7, 1.9, 2.6], { who: 'henry_old', offset: [0, 1.95, 0] }, 26), K(39.9, [8399.85, 1.9, 4.3], { who: 'henry_old', offset: [0, 1.8, 0] }, 26) ]),
   ],
   captions: 'words',
   // endHold 6.3: dur lands in [46.06, 47.66], so the review sheet samples exactly 24 tiles (6x4 grid, zero black padding cells)
