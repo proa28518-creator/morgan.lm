@@ -261,14 +261,30 @@ async function main() {
         dur = info.dur || 30;
         const step = Math.max(2.0, dur / 12);
         let idx = 0;
+        // Pick up to 6 guaranteed spoken-word midpoints from audio/clean.json for caption verification
+        const cleanJsonPath = path.join(projectDir, 'audio/clean.json');
+        if (fs.existsSync(cleanJsonPath)) {
+          try {
+            const raw = JSON.parse(fs.readFileSync(cleanJsonPath, 'utf-8'));
+            const words = Array.isArray(raw) ? raw : (raw.words || []);
+            if (words.length >= 6) {
+              for (let k = 0; k < 6; k++) {
+                const wObj = words[Math.min(words.length - 1, Math.floor((k + 0.5) * words.length / 6))];
+                const mid = ((Number(wObj.start) || 0) + (Number(wObj.end) || (Number(wObj.start) + 0.2))) / 2;
+                if (mid >= 0 && mid < dur) sampleTimes.push(mid);
+              }
+            }
+          } catch {}
+        }
         for (let t = 0.5; t < dur - 0.3; t += step) {
           const { dataUrl } = await page.evaluate((sec) => window.__czFrame(sec, 'image/jpeg', 0.92), t);
           fs.writeFileSync(path.join(chkDir, `seq_${String(idx).padStart(3, '0')}.jpg`), Buffer.from(dataUrl.split(',')[1], 'base64'));
-          if (idx < 6) {
-            fs.writeFileSync(path.join(chkDir, `cap_on_${String(idx).padStart(2, '0')}.jpg`), Buffer.from(dataUrl.split(',')[1], 'base64'));
-            sampleTimes.push(t);
-          }
+          if (sampleTimes.length < 6 && idx < 6) sampleTimes.push(t);
           idx++;
+        }
+        for (let i = 0; i < sampleTimes.length; i++) {
+          const { dataUrl } = await page.evaluate((sec) => window.__czFrame(sec, 'image/jpeg', 0.92), sampleTimes[i]);
+          fs.writeFileSync(path.join(chkDir, `cap_on_${String(i).padStart(2, '0')}.jpg`), Buffer.from(dataUrl.split(',')[1], 'base64'));
         }
       });
       if (!opt['no-captions'] && sampleTimes.length) {
