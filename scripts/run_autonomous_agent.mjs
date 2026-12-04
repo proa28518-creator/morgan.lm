@@ -385,7 +385,8 @@ async function main() {
   }
   const engines = String(opt.engine || 'kilo,opencode,codex').split(',').map((s) => s.trim()).filter(Boolean);
   const criticEngine = opt['critic-engine'] || engines[0];
-  const criticModel = String(opt['critic-model'] || '').trim();
+  // NAMED CORRECTION (رورو, 2026-12-04, v12 merge): keep the Vision default IN the mjs too — the workflow passes --critic-model, but a direct mjs run without it must still use Vision (Nemotron is text-only; no default = blind critic again).
+  const criticModel = String(opt['critic-model'] || 'nvidia/meta/llama-3.2-11b-vision-instruct').trim();
   const startPass = Math.max(0, Math.min(5, Number(opt['start-pass'] ?? 0)));
   const endPass = Math.max(startPass, Math.min(5, Number(opt['end-pass'] ?? 5)));
   const lang = opt.lang || 'ar';
