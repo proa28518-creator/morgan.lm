@@ -385,8 +385,8 @@ async function main() {
   }
   const engines = String(opt.engine || 'kilo,opencode,codex').split(',').map((s) => s.trim()).filter(Boolean);
   const criticEngine = opt['critic-engine'] || engines[0];
-  // NAMED CORRECTION (رورو, 2026-12-04, v12 merge): keep the Vision default IN the mjs too — the workflow passes --critic-model, but a direct mjs run without it must still use Vision (Nemotron is text-only; no default = blind critic again).
-  const criticModel = String(opt['critic-model'] || 'nvidia/meta/llama-3.2-11b-vision-instruct').trim();
+  // NAMED CORRECTION (رورو, 2026-12-04, v12.1): critic moved to Google Gemini 3.5 Flash Lite — Llama 3.2 11B Vision reached end of life 2026-11-05 and is unavailable (run 47291112470 failed Pass 1 because the critic never ran). Gemini vision VERIFIED 2026-12-04 on a real H.M. frame (described the character, place, colors, and read the Arabic caption). Keep the default IN the mjs too — a direct run without --critic-model must still use a vision model.
+  const criticModel = String(opt['critic-model'] || 'google/gemini-3.5-flash-lite').trim();
   const startPass = Math.max(0, Math.min(5, Number(opt['start-pass'] ?? 0)));
   const endPass = Math.max(startPass, Math.min(5, Number(opt['end-pass'] ?? 5)));
   const lang = opt.lang || 'ar';
