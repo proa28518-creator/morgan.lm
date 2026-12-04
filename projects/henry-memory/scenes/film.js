@@ -89,7 +89,7 @@ export default {
       walk: [ { t0: 18.7, path: [[3998.9, -2.8]], speed: 2.4 },
               { t0: 23.42, path: [[4798.8, -0.8], [4800.15, -2.35], [4801.85, 0.3]], speed: 4.2 } ],
       clips: [ { clip: 'point', t0: 20.3, params: { side: 'L', dir: [-0.4, 0.4, 0.15] }, hold: .4, out: 6 },
-               { clip: 'put_down', t0: 21.64, params: { prop: 'toy_car', side: 'R' } },
+               { clip: 'put_down', t0: 21.64, params: { prop: 'toy_car', side: 'R', at: [4400, 0.62, -0.8] } },
                { clip: 'point', t0: 34.24, params: { side: 'R', dir: [0.25, -0.15, 0.3] }, hold: .5, out: 6 } ],
       look: [ { t: 23.55, at: [4796.6, 1.5, 0.7] } ],
       face: [ { t: 'line:12.start', eyes: 'open', brow: 'on', mouth: 'rest' },
@@ -135,7 +135,7 @@ export default {
       keys: [ { t: 20.94, in: 'hand:R' }, { t: 21.7, in: 'world', at: [4400, 0.62, -0.8] }, { t: 23.42, in: 'hidden' } ] },
     { id: 'notebook', kind: 'book', owner: 'henry_old', in: 'hidden', open: 0, color: '#5a3a2a',
       keys: [ { t: 36.82, in: 'hand:L' }, { t: 39.18, open: 1, ease: .3, optsOnly: true } ] },
-    { id: 'orb', kind: 'ball', in: 'world', at: [4399.85, 2.62, 4401.55], r: .16, colors: ['#ffd94d'],
+    { id: 'orb', kind: 'ball', in: 'world', at: [4399.85, 2.62, 1.55], r: .16, colors: ['#ffd94d'],
       keys: [ { t: 22.94, r: .09 }, { t: 23.08, r: .17 }, { t: 23.2, r: .03 }, { t: 23.42, in: 'hidden' } ] },
   ],
   shots: [
