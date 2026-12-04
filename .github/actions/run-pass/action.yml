@@ -17,6 +17,9 @@ inputs:
   critic_model:
     required: false
     default: 'nvidia/meta/llama-3.2-11b-vision-instruct'
+  critic_engine:
+    required: false
+    default: ''
   anthropic_api_key:
     required: false
   claude_oauth_token:
@@ -105,6 +108,16 @@ runs:
           kilo)        npm install -g @kilocode/cli ;;
           opencode)    npm install -g @opencode/cli ;;
         esac
+        if [ -n "${{ inputs.critic_engine }}" ] && [ "${{ inputs.critic_engine }}" != "${{ inputs.agent_engine }}" ]; then
+          case "${{ inputs.critic_engine }}" in
+            claude-code) npm install -g @anthropic-ai/claude-code ;;
+            gemini-cli)  npm install -g @google/gemini-cli ;;
+            codex)       npm install -g @openai/codex ;;
+            qwen-code)   npm install -g @qwen-code/qwen-code ;;
+            kilo)        npm install -g @kilocode/cli ;;
+            opencode)    npm install -g @opencode/cli ;;
+          esac
+        fi
 
     - name: Init & Align Voice (Auto Forced-Alignment if audio/script.txt exists)
       shell: bash
@@ -136,9 +149,14 @@ runs:
         if [ -n "${{ inputs.critic_model }}" ]; then
           CRITIC_ARG="--critic-model ${{ inputs.critic_model }}"
         fi
+        CRITIC_ENGINE_ARG=""
+        if [ -n "${{ inputs.critic_engine }}" ]; then
+          CRITIC_ENGINE_ARG="--critic-engine ${{ inputs.critic_engine }}"
+        fi
         node scripts/run_autonomous_agent.mjs "${{ inputs.project }}" \
           --engine "${{ inputs.agent_engine }}" \
           $CRITIC_ARG \
+          $CRITIC_ENGINE_ARG \
           --start-pass "${{ inputs.pass_num }}" \
           --end-pass "${{ inputs.pass_num }}" \
           --lang "${{ inputs.lang }}" \
