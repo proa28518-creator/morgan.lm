@@ -1,4 +1,4 @@
-name: General.x — Autonomous 6-Stage Producer (Chained 36h Pipeline)
+name: General.x — Autonomous 6-Stage Producer (v12 Final Lock, 36h Chained)
 
 on:
   workflow_dispatch:
@@ -18,15 +18,19 @@ on:
       agent_engine:
         description: 'Builder AI Agent CLI'
         required: true
-        default: 'kilo'
+        default: 'opencode'
         type: choice
         options:
-          - 'kilo'
           - 'opencode'
+          - 'kilo'
           - 'codex'
           - 'claude-code'
           - 'gemini-cli'
           - 'qwen-code'
+      critic_model:
+        description: 'Vision model for Blind Critic (Passes 1-5)'
+        required: false
+        default: 'nvidia/meta/llama-3.2-11b-vision-instruct'
       start_pass:
         description: 'Start from Pass (0=Clause Director, 1=Build, 2=Camera, 3=Blender Env, 4=Post, 5=Shading)'
         required: true
@@ -64,6 +68,8 @@ jobs:
     timeout-minutes: 360
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
       - uses: ./.github/actions/run-pass
         with:
           pass_num: '0'
@@ -71,12 +77,15 @@ jobs:
           voice_file: ${{ inputs.voice_file }}
           lang: ${{ inputs.lang }}
           agent_engine: ${{ inputs.agent_engine }}
+          critic_model: ${{ inputs.critic_model }}
           anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
           claude_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           gemini_api_key: ${{ secrets.GEMINI_API_KEY }}
           openai_api_key: ${{ secrets.OPENAI_API_KEY }}
           qwen_base_url: ${{ secrets.QWEN_BASE_URL }}
           kilo_api_key: ${{ secrets.KILO_API_KEY }}
+          nvidia_api_key: ${{ secrets.NVIDIA_API_KEY }}
+          sandbase_api_key: ${{ secrets.SANDBASE_API_KEY }}
 
   pass_1_build:
     needs: [pass_0_clause_director]
@@ -85,6 +94,8 @@ jobs:
     timeout-minutes: 360
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
       - uses: ./.github/actions/run-pass
         with:
           pass_num: '1'
@@ -92,12 +103,15 @@ jobs:
           voice_file: ${{ inputs.voice_file }}
           lang: ${{ inputs.lang }}
           agent_engine: ${{ inputs.agent_engine }}
+          critic_model: ${{ inputs.critic_model }}
           anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
           claude_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           gemini_api_key: ${{ secrets.GEMINI_API_KEY }}
           openai_api_key: ${{ secrets.OPENAI_API_KEY }}
           qwen_base_url: ${{ secrets.QWEN_BASE_URL }}
           kilo_api_key: ${{ secrets.KILO_API_KEY }}
+          nvidia_api_key: ${{ secrets.NVIDIA_API_KEY }}
+          sandbase_api_key: ${{ secrets.SANDBASE_API_KEY }}
 
   pass_2_camera:
     needs: [pass_0_clause_director, pass_1_build]
@@ -106,6 +120,8 @@ jobs:
     timeout-minutes: 360
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
       - uses: ./.github/actions/run-pass
         with:
           pass_num: '2'
@@ -113,12 +129,15 @@ jobs:
           voice_file: ${{ inputs.voice_file }}
           lang: ${{ inputs.lang }}
           agent_engine: ${{ inputs.agent_engine }}
+          critic_model: ${{ inputs.critic_model }}
           anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
           claude_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           gemini_api_key: ${{ secrets.GEMINI_API_KEY }}
           openai_api_key: ${{ secrets.OPENAI_API_KEY }}
           qwen_base_url: ${{ secrets.QWEN_BASE_URL }}
           kilo_api_key: ${{ secrets.KILO_API_KEY }}
+          nvidia_api_key: ${{ secrets.NVIDIA_API_KEY }}
+          sandbase_api_key: ${{ secrets.SANDBASE_API_KEY }}
 
   pass_3_blender_env:
     needs: [pass_0_clause_director, pass_1_build, pass_2_camera]
@@ -127,6 +146,8 @@ jobs:
     timeout-minutes: 360
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
       - uses: ./.github/actions/run-pass
         with:
           pass_num: '3'
@@ -134,12 +155,15 @@ jobs:
           voice_file: ${{ inputs.voice_file }}
           lang: ${{ inputs.lang }}
           agent_engine: ${{ inputs.agent_engine }}
+          critic_model: ${{ inputs.critic_model }}
           anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
           claude_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           gemini_api_key: ${{ secrets.GEMINI_API_KEY }}
           openai_api_key: ${{ secrets.OPENAI_API_KEY }}
           qwen_base_url: ${{ secrets.QWEN_BASE_URL }}
           kilo_api_key: ${{ secrets.KILO_API_KEY }}
+          nvidia_api_key: ${{ secrets.NVIDIA_API_KEY }}
+          sandbase_api_key: ${{ secrets.SANDBASE_API_KEY }}
 
   pass_4_post:
     needs: [pass_0_clause_director, pass_1_build, pass_2_camera, pass_3_blender_env]
@@ -148,6 +172,8 @@ jobs:
     timeout-minutes: 360
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
       - uses: ./.github/actions/run-pass
         with:
           pass_num: '4'
@@ -155,12 +181,15 @@ jobs:
           voice_file: ${{ inputs.voice_file }}
           lang: ${{ inputs.lang }}
           agent_engine: ${{ inputs.agent_engine }}
+          critic_model: ${{ inputs.critic_model }}
           anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
           claude_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           gemini_api_key: ${{ secrets.GEMINI_API_KEY }}
           openai_api_key: ${{ secrets.OPENAI_API_KEY }}
           qwen_base_url: ${{ secrets.QWEN_BASE_URL }}
           kilo_api_key: ${{ secrets.KILO_API_KEY }}
+          nvidia_api_key: ${{ secrets.NVIDIA_API_KEY }}
+          sandbase_api_key: ${{ secrets.SANDBASE_API_KEY }}
 
   pass_5_shading:
     needs: [pass_0_clause_director, pass_1_build, pass_2_camera, pass_3_blender_env, pass_4_post]
@@ -169,6 +198,8 @@ jobs:
     timeout-minutes: 360
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
       - uses: ./.github/actions/run-pass
         with:
           pass_num: '5'
@@ -176,12 +207,15 @@ jobs:
           voice_file: ${{ inputs.voice_file }}
           lang: ${{ inputs.lang }}
           agent_engine: ${{ inputs.agent_engine }}
+          critic_model: ${{ inputs.critic_model }}
           anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
           claude_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           gemini_api_key: ${{ secrets.GEMINI_API_KEY }}
           openai_api_key: ${{ secrets.OPENAI_API_KEY }}
           qwen_base_url: ${{ secrets.QWEN_BASE_URL }}
           kilo_api_key: ${{ secrets.KILO_API_KEY }}
+          nvidia_api_key: ${{ secrets.NVIDIA_API_KEY }}
+          sandbase_api_key: ${{ secrets.SANDBASE_API_KEY }}
 
   trigger_matrix_render:
     needs: [pass_0_clause_director, pass_1_build, pass_2_camera, pass_3_blender_env, pass_4_post, pass_5_shading]
