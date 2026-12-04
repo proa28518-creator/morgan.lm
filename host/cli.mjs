@@ -136,7 +136,7 @@ async function main() {
   const { pos, opt } = parseArgs(process.argv.slice(2));
   const [cmd, projArg, extraArg] = pos;
   if (!cmd || !projArg) {
-    console.log('Usage: node host/cli.mjs <init|align|pass|check|frames|sheet|tex|film-check|blender|sound|export> <project_dir> [options]');
+    console.log('Usage: node host/cli.mjs <init|align|slice|pass|check|frames|sheet|tex|film-check|blender|sound|export> <project_dir> [options]');
     process.exit(1);
   }
   const projectDir = path.resolve(projArg);
@@ -221,15 +221,74 @@ async function main() {
     return;
   }
 
+  if (cmd === 'slice') {
+    const py = process.env.CZ_PYTHON || (fs.existsSync(path.join(REPO_ROOT, '.venv/bin/python3')) ? path.join(REPO_ROOT, '.venv/bin/python3') : 'python3');
+    const r = spawnSync(py, [path.join(REPO_ROOT, 'host/clause_slicer.py'), projectDir], { stdio: 'inherit' });
+    process.exit(r.status ?? 1);
+  }
+
   if (cmd === 'film-check') {
     const py = process.env.CZ_PYTHON || path.join(REPO_ROOT, '.venv/bin/python3');
     const kind = extraArg || opt.kind || 'set';
-    const valid = ['set', 'same', 'calm', 'flicker', 'shade_jumps'];
+    const valid = ['set', 'same', 'calm', 'flicker', 'shade_jumps', 'pacing', 'plan', 'quality'];
     if (!valid.includes(kind)) { console.error('film-check kind must be one of:', valid.join(', ')); process.exit(1); }
     const chkDir = path.join(projectDir, '.suite/checks', kind);
     const refDir = path.join(projectDir, '.suite/checks/baseline_same');
     fs.rmSync(chkDir, { recursive: true, force: true });
     fs.mkdirSync(chkDir, { recursive: true });
+    if (kind === 'plan') {
+      const pyBin = fs.existsSync(py) ? py : 'python3';
+      const argsList = [path.join(REPO_ROOT, 'host/shot_plan_check.py'), projectDir];
+      if (opt['with-film']) {
+        const infoPath = path.join(chkDir, 'film_info.json');
+        await withHost(projectDir, { size, width: 540, height: 960, captions: false, lang: opt.lang, gpu: useGpu }, async (_page, info) => {
+          fs.writeFileSync(infoPath, JSON.stringify(info, null, 2));
+        });
+        argsList.push('--info', infoPath);
+      }
+      const r = spawnSync(pyBin, argsList, { stdio: 'inherit' });
+      process.exit(r.status ?? 1);
+    }
+    if (kind === 'quality') {
+      const pyBin = fs.existsSync(py) ? py : 'python3';
+      const w = 540, h = 960;
+      let dur = 30;
+      const sampleTimes = [];
+      await withHost(projectDir, { size: [w, h], width: w, height: h, captions: !opt['no-captions'], lang: opt.lang || 'ar', gpu: useGpu }, async (page, info) => {
+        dur = info.dur || 30;
+        const step = Math.max(2.0, dur / 12);
+        let idx = 0;
+        for (let t = 0.5; t < dur - 0.3; t += step) {
+          const { dataUrl } = await page.evaluate((sec) => window.__czFrame(sec, 'image/jpeg', 0.92), t);
+          fs.writeFileSync(path.join(chkDir, `seq_${String(idx).padStart(3, '0')}.jpg`), Buffer.from(dataUrl.split(',')[1], 'base64'));
+          if (idx < 6) {
+            fs.writeFileSync(path.join(chkDir, `cap_on_${String(idx).padStart(2, '0')}.jpg`), Buffer.from(dataUrl.split(',')[1], 'base64'));
+            sampleTimes.push(t);
+          }
+          idx++;
+        }
+      });
+      if (!opt['no-captions'] && sampleTimes.length) {
+        await withHost(projectDir, { size: [w, h], width: w, height: h, captions: false, lang: opt.lang || 'ar', gpu: useGpu }, async (page) => {
+          for (let i = 0; i < sampleTimes.length; i++) {
+            const { dataUrl } = await page.evaluate((sec) => window.__czFrame(sec, 'image/jpeg', 0.92), sampleTimes[i]);
+            fs.writeFileSync(path.join(chkDir, `cap_off_${String(i).padStart(2, '0')}.jpg`), Buffer.from(dataUrl.split(',')[1], 'base64'));
+          }
+        });
+      }
+      const qaArgs = [path.join(REPO_ROOT, 'host/visual_qa_check.py'), projectDir, chkDir];
+      if (opt['no-captions']) qaArgs.push('--no-captions');
+      const r = spawnSync(pyBin, qaArgs, { stdio: 'inherit' });
+      process.exit(r.status ?? 1);
+    }
+    if (kind === 'pacing') {
+      const infoPath = path.join(chkDir, 'film_info.json');
+      await withHost(projectDir, { size, width: 540, height: 960, captions: false, lang: opt.lang, gpu: useGpu }, async (_page, info) => {
+        fs.writeFileSync(infoPath, JSON.stringify(info, null, 2));
+      });
+      const r = spawnSync(py, [path.join(REPO_ROOT, 'host/camera_pacing_check.py'), infoPath], { stdio: 'inherit' });
+      process.exit(r.status ?? 0);
+    }
     await withHost(projectDir, { size, width: Math.round(baseW * 0.5), height: Math.round(baseH * 0.5), captions: false, lang: opt.lang, gpu: useGpu }, async (page, info) => {
       const fps = info.fps || 30;
       const fromT = opt.from ? Number(opt.from) : 0;
@@ -347,7 +406,7 @@ async function main() {
       const count = Math.max(0, fTo - fFrom);
       const effWorkers = Math.min(workers, Math.max(1, Math.ceil(count / 15)));
 
-      console.log(`[General.x Turbo] Rendering frames ${fFrom}..${fTo} (${count} frames) @ ${baseW}x${baseH} ${fps}fps | workers=${effWorkers} | pipe=${fmt} | gpu=${useGpu}`);
+      console.log(`[General.x Turbo] Rendering frames ${fFrom}..${fTo} (${count} frames) @ ${baseW}x${baseH} ${fps}fps | workers=${effWorkers} | pipe=${fmt} | captions=${hostOpts.captions} | lang=${hostOpts.lang || 'auto'} | gpu=${useGpu}`);
       const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gx-export-'));
       try {
         const chunkFiles = [];
