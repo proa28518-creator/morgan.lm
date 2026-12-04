@@ -1,0 +1,11 @@
+{
+  "pass": 0,
+  "pass_name": "CLAUSE DIRECTOR (SHOT PLAN)",
+  "machine_gate": "OK",
+  "critic_verdict": "SKIPPED",
+  "critic_report": null,
+  "builder_engine": "opencode",
+  "completed_at": "2026-12-04T05:43:48.217Z",
+  "sheet": ".suite/review/pass0_sheet.jpg",
+  "frames_dir": ".suite/frames/pass0"
+}

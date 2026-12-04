@@ -1,0 +1,247 @@
+{
+  "total_duration_s": 39.76,
+  "total_words": 137,
+  "clause_count": 24,
+  "clauses": [
+    {
+      "id": "C01",
+      "t0": 0.06,
+      "t1": 1.64,
+      "dur": 1.58,
+      "word_start_idx": 0,
+      "word_end_idx": 5,
+      "word_count": 6,
+      "text": "مخك بمسل 2 في المية بس"
+    },
+    {
+      "id": "C02",
+      "t0": 1.64,
+      "t1": 3.14,
+      "dur": 1.5,
+      "word_start_idx": 6,
+      "word_end_idx": 11,
+      "word_count": 6,
+      "text": "من وزنجسك بس هو اللي شيء"
+    },
+    {
+      "id": "C03",
+      "t0": 3.14,
+      "t1": 5.14,
+      "dur": 2.0,
+      "word_start_idx": 12,
+      "word_end_idx": 17,
+      "word_count": 6,
+      "text": "كل زكريت حيات وليستهلك 20 في"
+    },
+    {
+      "id": "C04",
+      "t0": 5.14,
+      "t1": 6.62,
+      "dur": 1.48,
+      "word_start_idx": 18,
+      "word_end_idx": 23,
+      "word_count": 6,
+      "text": "المية منطقة جسمة كل دبعى 20"
+    },
+    {
+      "id": "C05",
+      "t0": 6.62,
+      "t1": 8.34,
+      "dur": 1.72,
+      "word_start_idx": 24,
+      "word_end_idx": 29,
+      "word_count": 6,
+      "text": "وضبس يعني أقل من أي لنبعند"
+    },
+    {
+      "id": "C06",
+      "t0": 8.34,
+      "t1": 9.82,
+      "dur": 1.48,
+      "word_start_idx": 30,
+      "word_end_idx": 35,
+      "word_count": 6,
+      "text": "في البلد سنة 3 و50 شابة"
+    },
+    {
+      "id": "C07",
+      "t0": 9.82,
+      "t1": 11.32,
+      "dur": 1.5,
+      "word_start_idx": 36,
+      "word_end_idx": 41,
+      "word_count": 6,
+      "text": "أمريكي اسمه هنا ري ملايسون عند"
+    },
+    {
+      "id": "C08",
+      "t0": 11.32,
+      "t1": 13.24,
+      "dur": 1.92,
+      "word_start_idx": 42,
+      "word_end_idx": 47,
+      "word_count": 6,
+      "text": "27 سنة كمبيعني من صارة شديد"
+    },
+    {
+      "id": "C09",
+      "t0": 13.24,
+      "t1": 15.0,
+      "dur": 1.76,
+      "word_start_idx": 48,
+      "word_end_idx": 53,
+      "word_count": 6,
+      "text": "ملوشة عليك دور ولي مسكوبيل كرح"
+    },
+    {
+      "id": "C10",
+      "t0": 15.3,
+      "t1": 16.74,
+      "dur": 1.44,
+      "word_start_idx": 54,
+      "word_end_idx": 59,
+      "word_count": 6,
+      "text": "مخمس تشفه هرتفر قرر يشي لجزء"
+    },
+    {
+      "id": "C11",
+      "t0": 16.74,
+      "t1": 18.38,
+      "dur": 1.64,
+      "word_start_idx": 60,
+      "word_end_idx": 65,
+      "word_count": 6,
+      "text": "المسبب للصارة حتى زغيار اسمه على"
+    },
+    {
+      "id": "C12",
+      "t0": 18.38,
+      "t1": 20.6,
+      "dur": 2.22,
+      "word_start_idx": 66,
+      "word_end_idx": 71,
+      "word_count": 6,
+      "text": "صين العمليانك والصارة راح بس صحصلت"
+    },
+    {
+      "id": "C13",
+      "t0": 20.94,
+      "t1": 22.06,
+      "dur": 1.12,
+      "word_start_idx": 72,
+      "word_end_idx": 77,
+      "word_count": 6,
+      "text": "كرسه نري فقط قد ريته على"
+    },
+    {
+      "id": "C14",
+      "t0": 22.06,
+      "t1": 23.24,
+      "dur": 1.18,
+      "word_start_idx": 78,
+      "word_end_idx": 81,
+      "word_count": 4,
+      "text": "تكون أي زكر قديد"
+    },
+    {
+      "id": "C15",
+      "t0": 23.42,
+      "t1": 25.18,
+      "dur": 1.76,
+      "word_start_idx": 82,
+      "word_end_idx": 87,
+      "word_count": 6,
+      "text": "يتكلم معك عدي وبعد دائي ينسنك"
+    },
+    {
+      "id": "C16",
+      "t0": 25.3,
+      "t1": 26.94,
+      "dur": 1.64,
+      "word_start_idx": 88,
+      "word_end_idx": 93,
+      "word_count": 6,
+      "text": "تويف ادام بيصح كل يوم كأنه"
+    },
+    {
+      "id": "C17",
+      "t0": 26.94,
+      "t1": 28.62,
+      "dur": 1.68,
+      "word_start_idx": 94,
+      "word_end_idx": 99,
+      "word_count": 6,
+      "text": "اول يمفحيات سعيتهم حدش كن يارف"
+    },
+    {
+      "id": "C18",
+      "t0": 28.66,
+      "t1": 29.84,
+      "dur": 1.18,
+      "word_start_idx": 100,
+      "word_end_idx": 103,
+      "word_count": 4,
+      "text": "نرسيني دهه ومغزن الزكر"
+    },
+    {
+      "id": "C19",
+      "t0": 30.28,
+      "t1": 31.62,
+      "dur": 1.34,
+      "word_start_idx": 104,
+      "word_end_idx": 109,
+      "word_count": 6,
+      "text": "الدكاتر دخلوا في منطقة مكانوش فهمين"
+    },
+    {
+      "id": "C20",
+      "t0": 31.62,
+      "t1": 33.5,
+      "dur": 1.88,
+      "word_start_idx": 110,
+      "word_end_idx": 114,
+      "word_count": 5,
+      "text": "وزفتها أصنع نريف الظلعيش 55"
+    },
+    {
+      "id": "C21",
+      "t0": 33.66,
+      "t1": 35.48,
+      "dur": 1.82,
+      "word_start_idx": 115,
+      "word_end_idx": 120,
+      "word_count": 6,
+      "text": "سنسن بيشوف اهلو صعبو كأنه مغربة"
+    },
+    {
+      "id": "C22",
+      "t0": 35.48,
+      "t1": 36.82,
+      "dur": 1.34,
+      "word_start_idx": 121,
+      "word_end_idx": 126,
+      "word_count": 6,
+      "text": "الأول مر لحد ما ما يتسنة"
+    },
+    {
+      "id": "C23",
+      "t0": 36.82,
+      "t1": 38.66,
+      "dur": 1.84,
+      "word_start_idx": 127,
+      "word_end_idx": 132,
+      "word_count": 6,
+      "text": "تقلينو تماني ومن حلتودي العالم كله"
+    },
+    {
+      "id": "C24",
+      "t0": 38.66,
+      "t1": 39.76,
+      "dur": 1.1,
+      "word_start_idx": 133,
+      "word_end_idx": 136,
+      "word_count": 4,
+      "text": "فيه مزكرة اشتغلت الزيسين"
+    }
+  ]
+}
