@@ -1,5 +1,5 @@
-name: 'General.x — Execute Single Pass'
-description: 'Sets up runner (Blender only on Pass 3), executes one isolated pass + Blind Critic, commits & uploads pass artifacts.'
+name: 'General.x — Execute Single Pass (v12 Final Lock)'
+description: 'Fresh branch checkout, NLUUG Blender 5.2.3 on Pass 3, Vision Critic support, atomic git pull --rebase + push.'
 inputs:
   pass_num:
     required: true
@@ -13,7 +13,10 @@ inputs:
     default: 'ar'
   agent_engine:
     required: true
-    default: 'kilo'
+    default: 'opencode'
+  critic_model:
+    required: false
+    default: 'nvidia/meta/llama-3.2-11b-vision-instruct'
   anthropic_api_key:
     required: false
   claude_oauth_token:
@@ -26,13 +29,25 @@ inputs:
     required: false
   kilo_api_key:
     required: false
+  nvidia_api_key:
+    required: false
+  sandbase_api_key:
+    required: false
 
 runs:
   using: 'composite'
   steps:
     - uses: actions/checkout@v4
       with:
+        ref: ${{ github.ref_name }}
         fetch-depth: 0
+
+    - name: Ensure Latest Branch Tip (Fetch Previous Pass Commits)
+      shell: bash
+      run: |
+        git fetch origin "${{ github.ref_name }}"
+        git pull --ff-only origin "${{ github.ref_name }}"
+        echo "[CHECKOUT HEAD] $(git rev-parse --short HEAD) — $(git log -1 --pretty=%s)"
 
     - uses: actions/setup-node@v4
       with:
@@ -42,19 +57,22 @@ runs:
       with:
         python-version: '3.12'
 
-    - name: Install System Tools (FFmpeg; Blender ONLY on Pass 3)
+    - name: Install System Tools (FFmpeg; NLUUG Blender 5.2.3 ONLY on Pass 3)
       shell: bash
       run: |
         sudo apt-get update
-        sudo apt-get install -y ffmpeg curl xz-utils libgl1 libegl1 libxi6 libxrender1 libxkbcommon0 libsm6 libice6
+        sudo apt-get install -y ffmpeg xz-utils
         if [ "${{ inputs.pass_num }}" = "3" ]; then
-          # Blender 5.2.3 official build (the program requires Blender 4.2+/5.x;
-          # Ubuntu's apt blender is 4.0, below the requirement)
-          curl -fL -o /tmp/blender.tar.xz https://download.blender.org/release/Blender5.2/blender-5.2.3-linux-x64.tar.xz \
-            || curl -fL -o /tmp/blender.tar.xz https://mirrors.ocf.berkeley.edu/blender/release/Blender5.2/blender-5.2.3-linux-x64.tar.xz
-          sudo tar -xJf /tmp/blender.tar.xz -C /opt
-          sudo ln -sf /opt/blender-5.2.3-linux-x64/blender /usr/local/bin/blender
-          blender --version | head -n 1
+          if ! command -v /usr/local/bin/blender >/dev/null 2>&1; then
+            echo "[BLENDER] Downloading Blender 5.2.3 LTS from NLUUG..."
+            curl -fsSL "https://ftp.nluug.nl/pub/graphics/blender/release/Blender5.2/blender-5.2.3-linux-x64.tar.xz" -o /tmp/blender.tar.xz \
+              || curl -fsSL "https://download.blender.org/release/Blender5.2/blender-5.2.3-linux-x64.tar.xz" -o /tmp/blender.tar.xz
+            sudo mkdir -p /opt/blender
+            sudo tar -xf /tmp/blender.tar.xz -C /opt/blender --strip-components=1
+            sudo ln -sf /opt/blender/blender /usr/local/bin/blender
+            rm -f /tmp/blender.tar.xz
+          fi
+          /usr/local/bin/blender --version
         fi
 
     - name: Install General.x Dependencies & Arabic Font
@@ -67,7 +85,7 @@ runs:
         python3 -m venv .venv
         .venv/bin/pip install --upgrade pip
         if [ "${{ inputs.pass_num }}" = "0" ] && [ -z "${{ inputs.voice_file }}" ]; then
-          .venv/bin/pip install pillow numpy
+          .venv/bin/pip install pillow
         else
           .venv/bin/pip install numpy scipy pillow stable-ts opencv-python-headless
         fi
@@ -88,7 +106,7 @@ runs:
           opencode)    npm install -g @opencode/cli ;;
         esac
 
-    - name: Init & Align Voice (Pass 0 / Pass 1 if needed)
+    - name: Init & Align Voice (Auto Forced-Alignment if audio/script.txt exists)
       shell: bash
       run: |
         if [ ! -f "${{ inputs.project }}/project.json" ]; then
@@ -98,7 +116,7 @@ runs:
           CZ_PYTHON="$PWD/.venv/bin/python3" node host/cli.mjs align "${{ inputs.project }}" --vo "${{ inputs.voice_file }}" --lang "${{ inputs.lang }}"
         fi
 
-    - name: Run Pass ${{ inputs.pass_num }} + Machine Gate + Blind Critic
+    - name: Run Pass ${{ inputs.pass_num }} + Machine Gate + Vision Blind Critic
       shell: bash
       env:
         ANTHROPIC_API_KEY: ${{ inputs.anthropic_api_key }}
@@ -107,13 +125,20 @@ runs:
         OPENAI_API_KEY: ${{ inputs.openai_api_key }}
         OPENAI_BASE_URL: ${{ inputs.qwen_base_url }}
         KILO_API_KEY: ${{ inputs.kilo_api_key }}
+        NVIDIA_API_KEY: ${{ inputs.nvidia_api_key }}
+        SANDBASE_API_KEY: ${{ inputs.sandbase_api_key }}
         CZ_PYTHON: ${{ github.workspace }}/.venv/bin/python3
         CZ_BLENDER: /usr/local/bin/blender
       run: |
         git config user.name "General.x Agent"
         git config user.email "agent@general-x.local"
+        CRITIC_ARG=""
+        if [ -n "${{ inputs.critic_model }}" ]; then
+          CRITIC_ARG="--critic-model ${{ inputs.critic_model }}"
+        fi
         node scripts/run_autonomous_agent.mjs "${{ inputs.project }}" \
           --engine "${{ inputs.agent_engine }}" \
+          $CRITIC_ARG \
           --start-pass "${{ inputs.pass_num }}" \
           --end-pass "${{ inputs.pass_num }}" \
           --lang "${{ inputs.lang }}" \
