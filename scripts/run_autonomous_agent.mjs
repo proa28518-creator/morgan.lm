@@ -56,16 +56,17 @@ function runCmdLive(cmd, args, cwd = REPO_ROOT, timeoutMs = 45 * 60 * 1000) {
   return { ok: r.status === 0, status: r.status ?? 1, out: '' };
 }
 
-function invokeAgent(engine, promptText, isCritic = false) {
+function invokeAgent(engine, promptText, isCritic = false, modelOverride = '') {
   // Always stream LIVE so GitHub Actions logs never look frozen; cap critic at 18m, builder at 45m
   const timeoutMs = isCritic ? 18 * 60 * 1000 : 45 * 60 * 1000;
   const runner = (c, a) => runCmdLive(c, a, REPO_ROOT, timeoutMs);
-  if (engine === 'claude-code') return runner('claude', ['-p', promptText, '--dangerously-skip-permissions']);
-  if (engine === 'gemini-cli') return runner('gemini', ['-p', promptText, '--yolo']);
-  if (engine === 'codex') return runner('codex', ['exec', '--full-auto', promptText]);
-  if (engine === 'qwen-code') return runner('qwen', ['-p', promptText, '--yolo']);
-  if (engine === 'kilo') return runner('kilo', ['run', '--auto', promptText]);
-  if (engine === 'opencode') return runner('opencode', ['run', '--auto', promptText]);
+  const m = String(modelOverride || '').trim();
+  if (engine === 'claude-code') return runner('claude', [...(m ? ['--model', m] : []), '-p', promptText, '--dangerously-skip-permissions']);
+  if (engine === 'gemini-cli') return runner('gemini', [...(m ? ['-m', m] : []), '-p', promptText, '--yolo']);
+  if (engine === 'codex') return runner('codex', ['exec', '--full-auto', ...(m ? ['-m', m] : []), promptText]);
+  if (engine === 'qwen-code') return runner('qwen', [...(m ? ['-m', m] : []), '-p', promptText, '--yolo']);
+  if (engine === 'kilo') return runner('kilo', ['run', '--auto', ...(m ? ['--model', m] : []), promptText]);
+  if (engine === 'opencode') return runner('opencode', ['run', '--auto', ...(m ? ['--model', m] : []), promptText]);
   throw new Error(`Unsupported agent engine: ${engine} (use kilo | opencode | codex | claude-code | gemini-cli | qwen-code)`);
 }
 
@@ -226,13 +227,57 @@ BLOCKING = a viewer would see a tool made it, or a hard rule breaks: no face in 
 }
 
 function parseCriticVerdict(reportText) {
-  const m = reportText.match(/VERDICT:\s*(YES|NO)\b/i);
+  const txt = String(reportText || '');
+  const m = txt.match(/VERDICT:\s*(YES|NO)\b/i);
   const verdict = m ? m[1].toUpperCase() : 'NO';
-  // Check if any fault line is marked BLOCKING (excluding the legend line "BLOCKING = ...")
-  const hasBlocking = reportText
+  // Slice ONLY the active FAULTS section (stop BEFORE LAST REPORT / WHICH ARE THE FILM'S / BLOCKING =)
+  let activeBlock = txt;
+  const faultsIdx = activeBlock.search(/^\s*FAULTS\b/im);
+  if (faultsIdx >= 0) activeBlock = activeBlock.slice(faultsIdx);
+  const stopIdx = activeBlock.search(/^\s*(LAST REPORT:|WHICH ARE THE FILM'S:|BLOCKING\s*=)/im);
+  if (stopIdx >= 0) activeBlock = activeBlock.slice(0, stopIdx);
+
+  const hasBlocking = activeBlock
     .split('\n')
-    .some((ln) => /^\s*\d+\.\s*BLOCKING\b/i.test(ln) || /^\s*[-*]\s*BLOCKING\b/i.test(ln));
+    .some((ln) => {
+      if (!(/^\s*(\d+\.|[-*])\s*BLOCKING\b/i.test(ln))) return false;
+      // Ignore lines explicitly marked fixed/resolved/none
+      if (/\b(fixed|resolved|none|0\s+blocking|no\s+blocking)\b/i.test(ln)) return false;
+      return true;
+    });
   return { verdict, hasBlocking, passed: verdict === 'YES' && !hasBlocking };
+}
+
+function safeCommitAndPush(projRel, commitMsg) {
+  runCmdLive('git', ['add', projRel]);
+  const diff = spawnSync('git', ['diff', '--cached', '--quiet'], { cwd: REPO_ROOT });
+  if (diff.status === 0) {
+    console.log('[GIT] No new staged changes to commit.');
+    return;
+  }
+  const c = runCmdLive('git', ['commit', '-m', commitMsg]);
+  if (!c.ok) {
+    console.error('[FATAL: GIT COMMIT FAILED] Aborting pass so work is not silently lost!');
+    process.exit(1);
+  }
+  const br = (spawnSync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { cwd: REPO_ROOT, encoding: 'utf-8' }).stdout || 'main').trim() || 'main';
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    console.log(`[GIT] Rebase & push attempt ${attempt}/3 on origin/${br}...`);
+    const pull = runCmdLive('git', ['pull', '--rebase', '--autostash', 'origin', br]);
+    if (!pull.ok) {
+      runCmdLive('git', ['rebase', '--abort']);
+      console.error(`[GIT] Rebase failed on attempt ${attempt}/3.`);
+      continue;
+    }
+    const push = runCmdLive('git', ['push', 'origin', 'HEAD']);
+    if (push.ok) {
+      console.log(`[GIT OK] Pushed verified pass to origin/${br}.`);
+      return;
+    }
+    console.warn(`[GIT] Push rejected on attempt ${attempt}/3; retrying with fresh pull --rebase...`);
+  }
+  console.error('[FATAL: GIT PUSH FAILED AFTER 3 RETRIES] Pass work could not be saved to remote!');
+  process.exit(1);
 }
 
 function runMachineGate(passNum, projRel, lang) {
@@ -299,7 +344,7 @@ function renderPassSnapshots(passNum, projRel, lang) {
   runCmdLive('node', ['host/cli.mjs', 'frames', projRel, '--times', times, '--scale', '1', '--batch', `pass${passNum}`, '--lang', lang]);
 }
 
-function runFreshCriticRound(passNum, roundNum, projRel, criticEngine, lastReport) {
+function runFreshCriticRound(passNum, roundNum, projRel, criticEngine, lastReport, criticModel = '') {
   const py = process.env.CZ_PYTHON || (fs.existsSync(path.join(REPO_ROOT, '.venv/bin/python3')) ? path.join(REPO_ROOT, '.venv/bin/python3') : 'python3');
   const mix = runCmdCapture(py, [
     path.join(REPO_ROOT, 'scripts/blind_mix.py'),
@@ -319,7 +364,7 @@ function runFreshCriticRound(passNum, roundNum, projRel, criticEngine, lastRepor
 
   const criticPrompt = buildCriticPrompt(passNum, roundNum, projRel, criticDirRel, reportFileRel, blindMode, lastReport);
   console.log(`\n>>> [FRESH BLIND CRITIC — Pass ${passNum}/5 Round ${roundNum} | Engine: ${criticEngine} | blind_mode=${blindMode}]`);
-  const res = invokeAgent(criticEngine, criticPrompt, true);
+  const res = invokeAgent(criticEngine, criticPrompt, true, criticModel);
 
   let reportText = fs.existsSync(reportAbs) ? fs.readFileSync(reportAbs, 'utf-8') : (res.out || '');
   if (!fs.existsSync(reportAbs) && reportText.trim()) {
@@ -340,19 +385,28 @@ async function main() {
   }
   const engines = String(opt.engine || 'kilo,opencode,codex').split(',').map((s) => s.trim()).filter(Boolean);
   const criticEngine = opt['critic-engine'] || engines[0];
+  const criticModel = String(opt['critic-model'] || '').trim();
   const startPass = Math.max(0, Math.min(5, Number(opt['start-pass'] ?? 0)));
   const endPass = Math.max(startPass, Math.min(5, Number(opt['end-pass'] ?? 5)));
   const lang = opt.lang || 'ar';
   const maxRetries = Math.max(1, Number(opt['max-retries'] || 3));
   const skipCritic = Boolean(opt['skip-critic']);
 
-  console.log(`=== General.x Autonomous Producer v11 (Empirical 254-Shot RicksClips DNA) | project=${projRel} | builders=${engines.join(' -> ')} | critic=${skipCritic ? 'OFF' : criticEngine} | passes=${startPass}..${endPass} | lang=${lang} ===`);
+  console.log(`=== General.x Autonomous Producer v12 (Final Lock — Safe Push + Active-Fault Critic + Fresh Checkout) | project=${projRel} | builders=${engines.join(' -> ')} | critic=${skipCritic ? 'OFF' : (criticModel ? `${criticEngine} (${criticModel})` : criticEngine)} | passes=${startPass}..${endPass} | lang=${lang} ===`);
 
   for (let p = startPass; p <= endPass; p++) {
     if (p === 0) {
       console.log('\n[PASS 0] Auto-slicing audio/clean.json -> scenes/CLAUSES.json...');
       const sl = runCmdCapture('node', ['host/cli.mjs', 'slice', projRel]);
       if (!sl.ok) { console.error('[PASS 0 SLICE FAILED]', sl.out || sl.output); process.exit(1); }
+    }
+    if (p === 1 || p === 2) {
+      const planAbs = path.join(REPO_ROOT, projRel, 'scenes/SHOT_PLAN.json');
+      if (!fs.existsSync(planAbs)) {
+        console.error(`[FATAL: MISSING SHOT_PLAN] ${planAbs} not found before Pass ${p}! Run Pass 0 first or ensure Pass 0 committed to branch.`);
+        process.exit(1);
+      }
+      console.log(`[PRE-FLIGHT OK] Verified scenes/SHOT_PLAN.json exists before Pass ${p}.`);
     }
     let passed = false;
     let feedback = '';
@@ -386,7 +440,7 @@ async function main() {
         let criticVerdict = 'SKIPPED';
         let criticReportFile = null;
         if (!skipCritic && p !== 0) {
-          const cr = runFreshCriticRound(p, roundNum, projRel, criticEngine, lastCriticReport);
+          const cr = runFreshCriticRound(p, roundNum, projRel, criticEngine, lastCriticReport, criticModel);
           lastCriticReport = cr.report;
           criticReportFile = cr.reportFile;
           criticVerdict = cr.verdict;
@@ -413,12 +467,7 @@ async function main() {
         }, null, 2));
 
         if (opt['commit-per-pass']) {
-          runCmdLive('git', ['add', projRel]);
-          const diff = spawnSync('git', ['diff', '--cached', '--quiet'], { cwd: REPO_ROOT });
-          if (diff.status !== 0) {
-            runCmdLive('git', ['commit', '-m', `feat(agent): pass ${p}/5 verified (VERDICT: ${criticVerdict}) for ${projRel}`]);
-            runCmdLive('git', ['push']);
-          }
+          safeCommitAndPush(projRel, `feat(agent): pass ${p}/5 verified (VERDICT: ${criticVerdict}) for ${projRel}`);
         }
 
         if (p === 5) {
