@@ -146,24 +146,40 @@ export default {
     // C03 wide_establish — the memory palace hall, the golden beam sweeping the orb shelves
     SHOT(3.14, 5.14, [ K(3.14, [393, 2.6, 9], [400, 3.2, -10], 34), K(5.14, [407, 2.8, 9], [400, 3.2, -10], 34) ]),
     // C04 crane_down — from the palace ceiling down into the hippocampal cross-section
-    SHOT(5.14, 6.62, [ K(5.14, [800, 8.6, -1], [800, 2.4, -7], 30), K(6.62, [800, 1.6, -0.5], [800, 2.2, -5.5], 30) ]),
+    // (r4: the dive now ENDS on the glowing hot spot instead of the section's dark centre — at the old
+    //  end framing the hot spot sat at NDC y -2.5, out of frame, and the tile read near-black)
+    SHOT(5.14, 6.62, [ K(5.14, [800, 8.6, -1], [799.5, 2.3, -4], 30), K(6.62, [799.5, 2.6, 1.8], [798.8, 2.2, -2.6], 30) ]),
     // C05 ots — over Henry's shoulder: the hologram chart, his 20% bar against the normal 100%
-    // (pulled back + widened: Henry's shoulder reads bottom-left. Scoville is OUT of this frame by design —
-    //  his cast default moved to [1203.6, -2.3]: in a 9:16 frame at fov 28 no position behind the 3.2 m chart
-    //  is both clear of the chart plane and inside the frame, so a second head here can only ever be the
-    //  blank white ball the critic saw. The OTS is Henry + chart only; his point clip plays off-frame.)
-    SHOT(6.62, 8.34, [ K(6.62, [1200.6, 1.85, 4.3], { object: 'chart', offset: [0, 1.6, 0] }, 28), K(8.34, [1200.5, 1.8, 3.7], { object: 'chart', offset: [0, 1.6, 0] }, 28) ]),
+    // (r4: pulled WAY back + widened to fov 34. The kit head is a 1.0 m ball on a 2.57 m centre: at the
+    //  old 3-4 m distance it covered 47-87% of the frame and ate the chart. At ~7-8 m it is a true OTS
+    //  shoulder in the lower-left (rY ~0.21-0.27, ~6-10% cover) and both chart bars read mid-frame.
+    //  Scoville stays OUT of this frame by design — his cast default is [1203.6, -2.3], behind the chart.)
+    SHOT(6.62, 8.34, [ K(6.62, [1200.7, 2.7, 8.6], { object: 'chart', offset: [0, 1.95, 0] }, 34), K(8.34, [1200.5, 2.62, 7.4], { object: 'chart', offset: [0, 1.95, 0] }, 34) ]),
     // C06 low_tilt_up — pavement to roofline of Hartford Hospital; Henry walks into the revolving doors
-    SHOT(8.34, 9.82, [ K(8.34, [1600.8, 0.35, 7.5], [1600.8, 1.6, -6], 30), K(9.82, [1600.8, 0.5, 5.2], [1600, 13, -7.5], 30) ]),
+    // (r4: first key raised/aimed at his real head centre 2.54 — it was top-cut at NDC y +0.88 + rY .28)
+    SHOT(8.34, 9.82, [ K(8.34, [1600.8, 0.9, 7.8], [1600.8, 2.1, -6], 30), K(9.82, [1600.8, 0.5, 5.2], [1600, 13, -7.5], 30) ]),
     // C07 macro_insert — the admission form, then the typewriter that is typing his name
-    SHOT(9.82, 11.32, [ K(9.82, [2000.6, 1.75, 1.7], { object: 'form' }, 32), K(11.32, [2001.3, 1.5, 0.9], { object: 'typewriter' }, 32) ]),
+    // (r4: first key pulled back to ~5.3 m at fov 34 — the form is 1.7 m wide and at the old ~2.4-3 m
+    //  framing the header's right end sat at NDC x +2.59, out of frame: "ARTFORD HOS...")
+    SHOT(9.82, 11.32, [ K(9.82, [2000.3, 3.2, 4.9], { object: 'form' }, 34), K(10.7, [2000.6, 2.6, 3.3], { object: 'form' }, 33), K(11.32, [2001.3, 1.5, 0.9], { object: 'typewriter' }, 32) ]),
     // C08 ecu_face — Henry, 27, afraid; the surgical light behind him
-    SHOT(11.32, 13.24, [ K(11.32, [2400.35, 1.66, 2.3], { who: 'henry', offset: [0, 1.62, 0] }, 24), K(13.24, [2400.25, 1.64, 1.75], { who: 'henry', offset: [0, 1.62, 0] }, 24) ]),
+    // (r4: the old keys aimed at y 1.62, but the kit head centre sits at 2.60 — the "ECU" framed his
+    //  chest and the sheet tile was a blue-torso-only frame. Now aimed at the real head centre and
+    //  pulled back to ~3-3.6 m so the 1.0 m head ball reads as an ECU at rY ~0.72, centred.)
+    SHOT(11.32, 13.24, [ K(11.32, [2400.35, 2.58, 3.6], { who: 'henry', offset: [0, 2.6, 0] }, 24), K(13.24, [2400.25, 2.56, 3.0], { who: 'henry', offset: [0, 2.6, 0] }, 24) ]),
     // C09 ground_track — the camera rides ahead-right of the gurney (Henry faces +X, so a front 3/4 shows his face,
     // the gurney and the corridor; the old side-on pass showed only his blue torso, face turned 90 deg away)
-    SHOT(13.24, 15.3, [ K(13.24, [2798.8, 1.05, 3.9], { who: 'henry', offset: [0, 1.45, 0] }, 32), K(15.3, [2800.2, 1.1, 3.6], { who: 'henry', offset: [0, 1.45, 0] }, 32) ]),
+    // (r4: raised + pulled back and aimed at his seated head centre ~2.3-2.5 (offset 2.15): at the old
+    //  keys his head rode at NDC y +0.60..+0.81 with rY .35-.39 — top-cut at the beat's first key and
+    //  near-cut throughout. The track runs on the -z side: on the +z side Scoville [2798.7, +1.35]
+    //  drifts into the cone as the camera advances and ends as a 28%-cover cut head at frame right;
+    //  from -z he stays cleanly out (NDC x <= -2) and the nurse beside the lens stays out too.)
+    SHOT(13.24, 15.3, [ K(13.24, [2799.7, 1.75, -4.7], { who: 'henry', offset: [0, 2.15, 0] }, 32), K(15.3, [2801.3, 1.8, -4.3], { who: 'henry', offset: [0, 2.15, 0] }, 32) ]),
     // C10 dolly_push_in — across the operating room to the leucotome in Scoville's hand
-    SHOT(15.3, 16.74, [ K(15.3, [3203.4, 1.7, 3.4], [3200.3, 1.3, -0.6]), K(16.74, [3201.9, 1.45, 0.75], { prop: 'leucotome', offset: [0, 0, 0.1] }, 30) ]),
+    // (r4: raised + pulled back, aimed between the two head centres (2.56/2.65) instead of y ~1.3:
+    //  at the sampled mid-beat BOTH heads were out of frame at NDC y +1.24/+1.64 — torsos only.
+    //  The push still ends on the leucotome, now with Scoville's head kept in frame above it.)
+    SHOT(15.3, 16.74, [ K(15.3, [3205.4, 2.7, 5.0], [3200.1, 2.1, -0.55], 34), K(16.74, [3204.2, 2.6, 3.7], { prop: 'leucotome', offset: [-0.55, 0.75, 0] }, 34) ]),
     // C11 crane_up — the hospital from above at night; the sky ribbon writes Henry Molaison -> H.M.
     SHOT(16.74, 18.38, [ K(16.74, [3600, 3.2, 10], [3600, 1, -6], 36), K(18.38, [3600, 46, 32], [3600, 10, -13], 40) ]),
     // C12 wide_establish — the MIT lab: endless H.M. cabinets, the crumbling model, the lighting diagram
@@ -174,11 +190,21 @@ export default {
     // C14 ecu_face — older Henry stares at the car and knows nothing; the orb above his head dies on "قديد"
     SHOT(22.06, 23.42, [ K(22.06, [4399.7, 1.62, 3.3], { who: 'henry_mid', offset: [0, 1.6, 0] }, 24), K(23.42, [4399.75, 1.6, 2.9], { who: 'henry_mid', offset: [0, 1.6, 0] }, 24) ]),
     // C15 ground_track — the garden walk; the researcher ducks behind the tree and is a stranger again
-    SHOT(23.42, 25.3, [ K(23.42, [4794.2, 0.5, 5.2], { whos: ['henry_mid', 'researcher'], offset: [0, 1.3, 0] }, 28), K(25.3, [4800.6, 0.55, 5.2], { whos: ['henry_mid', 'researcher'], offset: [0, 1.3, 0] }, 28) ]),
+    // (r4: SIDE-FRONT track now — the camera leads the walkers from z +6.4, y ~2.0, fov 34. The old
+    //  track ran behind them at y 0.5 through the flower bed (z 3.2-5.4, globes 0.33-1.1 m from the
+    //  lens — one yellow globe filled a third of the t=23.95 frame), showed both backs (facing-dot
+    //  -0.5/-1.0) and still top-cut both heads. A closer front track fails too: the two 1.0 m head
+    //  balls + their 2.3 m z-spread do not fit a 9:16 frame under ~8 m. From z 6.4 — just past the
+    //  flower bed — their spread falls along the view axis, both heads fit at rY ~0.25, Henry reads
+    //  front-3/4 (facing-dot ~+0.4-0.9), and the bed passes below the lens, out of frame.)
+    SHOT(23.42, 25.3, [ K(23.42, [4800.1, 2.0, 6.4], { whos: ['henry_mid', 'researcher'], offset: [0, 1.8, 0] }, 34), K(25.3, [4808.9, 2.05, 6.4], { whos: ['henry_mid', 'researcher'], offset: [0, 1.8, 0] }, 34) ]),
     // C16 low_tilt_up — from Henry's waking face at the pillow up the wall of identical March 15, 1953 pages
     SHOT(25.3, 26.94, [ K(25.3, [5199.2, 0.95, 1.9], [5199.1, 1.5, -1.3], 28), K(26.94, [5199.3, 1.3, 1.2], { object: 'calendar' }, 28) ]),
     // C17 crane_down — the dive into the synaptic cleft; the messengers cross, the spines stay dark
-    SHOT(26.94, 28.66, [ K(26.94, [5600, 5.2, 3.5], [5600, 1, -5], 30), K(28.66, [5600, 1.1, -1.5], [5600, 0.7, -4], 30) ]),
+    // (r4: re-aimed at the crossing itself. The old dive aimed at the shore (y ~1) while the bulb and
+    //  the five glowing messengers stayed at NDC y +1.5..+9.5 — out of frame — so the sheet tile was
+    //  fully black. The crane now starts on the bulb/messengers and lands on their arrival shore.)
+    SHOT(26.94, 28.66, [ K(26.94, [5600, 4.8, 6.4], [5600, 4.9, -5], 38), K(28.66, [5600, 2.6, 3.0], [5600, 1.7, -4.6], 38) ]),
     // C18 orbit_reveal — around the neuron cluster as its synapses light and it grows into the memory library
     { t0: 28.66, t1: 30.28, camera: { move: 'orbit', object: 'cluster', az0: -20, az1: 250, el: 18, dist: 8.5, height: 2.6, fov: 30 } },
     // C19 wide_establish — the anatomy theater from the side: doctors' faces, the TERRA INCOGNITA projection at frame edge

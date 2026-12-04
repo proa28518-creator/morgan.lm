@@ -181,7 +181,7 @@ export async function buildSet(THREE, scene, opts = {}, kit) {
     const sec = new THREE.Group(); sec.position.set(0, 2.6, -7); p.add(sec); points.hippo = sec;
     const hm = mat('#ffffff', { map: heatTex });
     SP(sec, 5.2, hm, 0, 0, 0, { s: [1.45, .8, 1.0], ws: 28, hs: 18 });
-    SP(sec, 2.2, mat('#e86e2c'), -1.2, -.4, 3.4, { s: [1.2, .8, 1] });
+    SP(sec, 2.2, glow('#e86e2c'), -1.2, -.4, 3.4, { s: [1.2, .8, 1] });   // r4: glow, not sun-shaded mat — the hot spot must read at the C04 dive's end (tile was near-black)
     SP(sec, 1.1, glow('#fad65a'), -1.2, -.4, 4.6);
     for (let i = 0; i < 3; i++) { const ring = new THREE.Mesh(new THREE.TorusGeometry(6.4 + i * .9, .07, 8, 40), glow(i ? '#e86e2c' : '#fad65a')); ring.rotation.x = Math.PI / 2.15; ring.position.copy(sec.position); p.add(ring); }
     sign(p, '20%', 3.4, 1.7, 3.4, 3.4, -2.2, { fg: '#fad65a', fs: .85 });
@@ -497,7 +497,7 @@ export async function buildSet(THREE, scene, opts = {}, kit) {
     for (let i = 0; i < 10; i++) CY(p, .5, .5, .06, mat('#1c0f28'), -12 + i * 2.6, .32, -3 + (i % 3) * 2.4, { seg: 16 });
     // the presynaptic terminal hangs above: a translucent bulb full of vesicles
     const bulb = SP(p, 5.2, mat('#8a5aa8', { transparent: true, opacity: .34, double: true }), 0, 8.6, -6, { s: [1.25, .8, 1] });
-    for (let i = 0; i < 15; i++) { const a = R() * Math.PI * 2, rr = R() * 3.4; SP(p, .42, mat('#c89aff'), Math.cos(a) * rr, 7.6 + R() * 1.8, -6 + Math.sin(a) * rr * .7); }
+    for (let i = 0; i < 15; i++) { const a = R() * Math.PI * 2, rr = R() * 3.4; SP(p, .42, glow('#c89aff'), Math.cos(a) * rr, 7.6 + R() * 1.8, -6 + Math.sin(a) * rr * .7); }   // r4: vesicles glow — visible through the bulb at the C17 crane (tile was fully black)
     CY(p, .5, .9, 5.5, mat('#6a4390'), -2.5, 13.5, -7, { rz: .3 });
     // the five messengers that DO cross during C17
     const messengers = [];
